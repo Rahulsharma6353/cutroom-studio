@@ -710,3 +710,33 @@ body { background: radial-gradient(1100px 620px at 78% -12%, var(--ambient), tra
 .playhead { border-left-color: var(--accent-hover); }
 .playhead::before { border-top-color: var(--accent-hover); }
 .input:focus, .select:focus, .textarea:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- Connections ---------- */
+.conn-count { margin: -24px 0 -20px; color: var(--muted); font-size: 13.5px; }
+.conn-count b { color: var(--text); font-size: 15px; }
+.conn-group { display: grid; gap: 14px; }
+.conn-group h2 { margin: 0; font-size: 13px; font-family: var(--ui); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.conn { display: grid; gap: 12px; padding: 18px; border-radius: var(--r-panel); border: 1px solid var(--line); background: linear-gradient(160deg, var(--surface), var(--panel) 60%); box-shadow: inset 0 1px 0 var(--hi); }
+.conn.on { border-color: color-mix(in srgb, var(--music) 35%, var(--line)); }
+.conn-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.conn-head strong { display: block; font-size: 15.5px; font-weight: 650; }
+.conn-head small { display: block; color: var(--muted); font-size: 12px; }
+.conn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+.conn-dot[data-s='on'] { background: var(--music); box-shadow: 0 0 12px -1px var(--music); }
+.conn-dot[data-s='bad'] { background: var(--danger); box-shadow: 0 0 12px -1px var(--danger); }
+.conn-purpose { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.conn-test { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 12.5px; line-height: 1.45; }
+.conn-test svg { flex: none; margin-top: 2px; }
+.conn-test.ok svg { color: var(--music); }
+.conn-test.bad { color: var(--danger); }
+.conn-test em { font-style: normal; color: var(--faint); }
+.conn-form { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.conn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.conn-gate { display: grid; gap: 12px; justify-items: start; max-width: 520px; padding: 26px; border-radius: var(--r-desk); border: 1px solid var(--line); background: linear-gradient(160deg, var(--surface), var(--panel) 60%); box-shadow: inset 0 1px 0 var(--hi); color: var(--muted); line-height: 1.55; }
+.conn-gate > svg { color: var(--accent); }
+.conn-gate strong { color: var(--text); font-family: var(--display); font-size: 20px; }
+.conn-gate p, .conn-gate ol { margin: 0; font-size: 13.5px; }
+.conn-gate ol { padding-left: 18px; display: grid; gap: 4px; }
+.conn-gate .input { width: 100%; }
+.conn-gate code { font-size: 12.5px; padding: 1px 6px; border-radius: 6px; background: var(--raised); color: var(--text); }

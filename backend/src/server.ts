@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { ASSETS } from './lib/paths';
 import * as analyze from './routes/analyze';
+import * as connections from './routes/connections';
 import * as director from './routes/director';
 import * as exportRoute from './routes/export';
 import * as exportsId from './routes/exports-id';
@@ -20,7 +21,7 @@ import * as upload from './routes/upload';
 const app = new Hono();
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
-app.use('/api/*', cors({ origin: (o) => o, allowHeaders: ['content-type', 'x-file-name', 'x-file-kind', 'x-cutroom-key', 'range'], exposeHeaders: ['content-range', 'accept-ranges', 'content-length', 'content-disposition'] }));
+app.use('/api/*', cors({ origin: (o) => o, allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allowHeaders: ['content-type', 'x-file-name', 'x-file-kind', 'x-cutroom-key', 'x-cutroom-admin', 'range'], exposeHeaders: ['content-range', 'accept-ranges', 'content-length', 'content-disposition'] }));
 
 // Optional studio passcode: when CUTROOM_PASSCODE is set, anything that costs compute (upload,
 // analysis, the AI editor, renders, job status) needs it. Media and finished files stay
@@ -39,6 +40,11 @@ app.post('/api/director', (c) => director.POST(c.req.raw));
 app.post('/api/export', (c) => exportRoute.POST(c.req.raw));
 app.post('/api/style', (c) => style.POST(c.req.raw));
 app.post('/api/style/reference', (c) => style.REFERENCE(c.req.raw));
+// Connections: service keys, admin only (CUTROOM_ADMIN_KEY), on top of the studio passcode.
+app.get('/api/admin/connections', (c) => connections.LIST(c.req.raw));
+app.put('/api/admin/connections/:id', (c) => connections.SAVE(c.req.raw, c.req.param('id')));
+app.delete('/api/admin/connections/:id', (c) => connections.REMOVE(c.req.raw, c.req.param('id')));
+app.post('/api/admin/connections/:id/test', (c) => connections.TEST(c.req.raw, c.req.param('id')));
 app.get('/api/jobs/:id', (c) => jobsId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/media/:id', (c) => mediaId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/exports/:id', (c) => exportsId.GET(c.req.raw, params(c.req.param('id'))));
@@ -56,6 +62,7 @@ app.get('/:dir{(sfx|brand)}/:file', async (c) => {
   return new Response(await readFile(file), { headers: { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=86400' } });
 });
 
+await connections.boot();
 const port = Number(process.env.PORT) || 4000;
 serve({ fetch: app.fetch, port, hostname: process.env.HOST || '0.0.0.0' }, (info) => {
   // The renderer fetches media and assets from this server.

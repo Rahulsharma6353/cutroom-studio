@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { accessKey, keyHeaders, online, setAccessKey } from '../lib/api';
 import { useStore, type Home } from '../store/useStore';
+import { ConnectionsPage } from './Connections';
 import { HomePage, SERVER_TEXT, StylesPage, type ServerState } from './Home';
 import { ThemeToggle } from './ThemeToggle';
 import { Wizard } from './Wizard';
@@ -53,6 +54,7 @@ const NAV: { id: Home; label: string; icon: keyof typeof I }[] = [
   { id: 'home', label: 'Home', icon: 'Home' },
   { id: 'templates', label: 'Templates', icon: 'Grid' },
   { id: 'styles', label: 'My styles', icon: 'Sliders' },
+  { id: 'connections', label: 'Connections', icon: 'Plug' },
 ];
 
 export function App() {
@@ -115,7 +117,7 @@ export function App() {
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
           </label>
         )}
-        {home === 'home' ? <HomePage /> : <StylesPage mine={home === 'styles'} />}
+        {home === 'home' ? <HomePage /> : home === 'connections' ? <ConnectionsPage /> : <StylesPage mine={home === 'styles'} />}
       </main>
       {wizardOpen && <Wizard />}
     </div>

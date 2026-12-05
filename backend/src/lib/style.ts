@@ -10,7 +10,7 @@ import { enqueue } from './jobs';
 import { mediaPath, newId, readMeta } from './storage';
 
 // Server-only. The model id lives in env and never reaches the browser or the response body.
-const MODEL = process.env.DIRECTOR_MODEL || 'claude-opus-5-5';
+const model = () => process.env.DIRECTOR_MODEL || 'claude-opus-5-5';
 const aiOn = () => !!process.env.ANTHROPIC_API_KEY;
 
 const SYSTEM = `You set up editing styles inside a short-form video editing app. A style is a fixed set of settings; you fill them in with the propose_style tool.
@@ -83,7 +83,7 @@ function finish(raw: Raw, base: EditStyle, id: string, origin: EditStyle['origin
 async function askModel(content: Anthropic.Messages.ContentBlockParam[]): Promise<Raw> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
   const msg = await client.messages.create({
-    model: MODEL,
+    model: model(),
     max_tokens: 1500,
     system: SYSTEM,
     tools: [{ name: 'propose_style', description: 'Submit the editing style.', input_schema: schema as unknown as Anthropic.Messages.Tool.InputSchema }],

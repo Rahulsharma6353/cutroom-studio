@@ -1,0 +1,161 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { CONNECTIONS, type ConnectionGroup, type ConnectionSpec, type ConnectionStatus } from '@shared/connections';
+import { AdminError, adminKey, listConnections, online, removeConnection, saveConnection, setAdminKey, testConnection } from '../lib/api';
+import { I } from './icons';
+
+const GROUPS: ConnectionGroup[] = ['AI editor', 'Captions', 'Footage', 'Generation', 'Sound', 'Web'];
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+function Card({ spec, status, readOnly, onChange }: { spec: ConnectionSpec; status?: ConnectionStatus; readOnly: boolean; onChange: (s: ConnectionStatus) => void }) {
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<'' | 'save' | 'test' | 'remove'>('');
+  const [error, setError] = useState('');
+  const connected = !!status?.connected;
+  const fromServer = status?.source === 'server';
+
+  const run = async (kind: 'save' | 'test' | 'remove') => {
+    setError(''); setBusy(kind);
+    try {
+      if (kind === 'save') {
+        onChange(await saveConnection(spec.id, values));
+        setValues({});
+        // A key that was just saved is tested straight away, so a typo shows now and not mid-edit.
+        if (spec.test) onChange(await testConnection(spec.id));
+      } else if (kind === 'test') onChange(await testConnection(spec.id));
+      else { onChange(await removeConnection(spec.id)); setValues({}); setOpen(false); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Something went wrong.'); }
+    setBusy('');
+  };
+
+  return (
+    <article className={`conn ${connected ? 'on' : ''}`}>
+      <header className="conn-head">
+        <span className="conn-dot" data-s={!connected ? 'off' : status?.tested && !status.tested.ok ? 'bad' : 'on'} aria-hidden />
+        <div>
+          <strong>{spec.name}</strong>
+          <small>{!connected ? 'Not connected' : fromServer ? 'Connected in the server’s settings' : 'Connected'}{spec.used === 'soon' ? ' · not used by the editor yet' : ''}</small>
+        </div>
+        {!readOnly && <button className="btn" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Close' : connected ? 'Manage' : 'Connect'}</button>}
+      </header>
+      <p className="conn-purpose">{spec.purpose}</p>
+      {status?.tested && connected && (
+        <p className={`conn-test ${status.tested.ok ? 'ok' : 'bad'}`} role="status">
+          {status.tested.ok ? <I.Check size={14} /> : <I.X size={14} />}<span>{status.tested.message} <em>Tested {when(status.tested.at)}.</em></span>
+        </p>
+      )}
+      {open && (
+        <form className="conn-form" onSubmit={(e) => { e.preventDefault(); run('save'); }}>
+          {spec.fields.map((f) => {
+            const cur = status?.fields[f.env];
+            return (
+              <label className="field" key={f.env}>
+                <span>{f.label}{f.optional ? <em className="field-note"> · optional</em> : null}</span>
+                <input
+                  className="input"
+                  type={f.secret ? 'password' : 'text'}
+                  autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true"
+                  value={values[f.env] ?? (f.secret ? '' : cur?.value ?? '')}
+                  onChange={(e) => setValues({ ...values, [f.env]: e.target.value })}
+                  placeholder={f.secret ? (cur?.set ? `Saved (${cur.hint}). Paste a new key to replace it` : f.placeholder ?? 'Paste the key') : f.placeholder ?? f.fallback ?? ''}
+                />
+              </label>
+            );
+          })}
+          <small className="hint" style={{ margin: 0 }}>Get the key from: {spec.keyFrom}.{spec.test ? ` Test: ${spec.test.charAt(0).toLowerCase()}${spec.test.slice(1)}.` : ''}</small>
+          {fromServer && <small className="hint" style={{ margin: 0 }}>This one is set in the server’s own settings. A key saved here takes over; disconnecting goes back to the server’s.</small>}
+          {error && <p className="form-err" role="alert">{error}</p>}
+          <div className="conn-actions">
+            <button className="btn btn-primary" type="submit" disabled={!!busy || !Object.values(values).some((v) => v.trim())}>{busy === 'save' ? 'Saving' : 'Save'}</button>
+            {connected && <button className="btn" type="button" disabled={!!busy} onClick={() => run('test')}>{busy === 'test' ? 'Testing' : 'Test'}</button>}
+            {status?.source === 'saved' && <button className="btn btn-ghost" type="button" disabled={!!busy} onClick={() => run('remove')}><I.Trash size={14} /> Disconnect</button>}
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}
+
+/** Admin page: connect the outside services the editor uses. Keys go to the server and never come back. */
+export function ConnectionsPage() {
+  const [list, setList] = useState<ConnectionStatus[] | null>(null);
+  const [gate, setGate] = useState<'loading' | 'ask' | 'setup' | 'open' | 'preview'>('loading');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!online()) return setGate('preview');
+    if (!adminKey()) {
+      // Ask the server whether Connections is set up at all before asking for a key.
+      try { await listConnections(); } catch (err) { return setGate(err instanceof AdminError && err.setup ? 'setup' : 'ask'); }
+    }
+    try { setList(await listConnections()); setGate('open'); setError(''); } catch (err) {
+      if (err instanceof AdminError && err.setup) return setGate('setup');
+      if (err instanceof AdminError && (err.status === 401 || err.status === 429)) { setAdminKey(''); setError(err.message); return setGate('ask'); }
+      setError(err instanceof Error ? err.message : 'Couldn’t load connections.'); setGate('ask');
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const update = (s: ConnectionStatus) => setList((l) => (l ?? []).map((x) => (x.id === s.id ? s : x)));
+  const count = list?.filter((c) => c.connected).length ?? 0;
+
+  return (
+    <div className="page-inner">
+      <header className="page-head">
+        <div>
+          <h1>Connections</h1>
+          <p>Connect the services the editor works with. Keys are sent once to your server, stored encrypted there, and never shown again or sent back to any browser.</p>
+        </div>
+        {gate === 'open' && <button className="btn btn-ghost" onClick={() => { setAdminKey(''); setList(null); setGate('ask'); }}><I.Lock size={14} /> Lock</button>}
+      </header>
+
+      {gate === 'loading' && <p className="note">Checking the server…</p>}
+
+      {gate === 'setup' && (
+        <div className="conn-gate">
+          <I.Lock size={22} />
+          <strong>Turn Connections on first</strong>
+          <ol>
+            <li>Open your render server’s settings (Railway, Variables).</li>
+            <li>Add <code>CUTROOM_ADMIN_KEY</code> with a long random value only you know.</li>
+            <li>Let the server restart, then come back and enter that value here.</li>
+          </ol>
+          <p>That key unlocks this page and encrypts every service key saved from it. Keep it: if it changes, the saved keys have to be entered again.</p>
+          <button className="btn" onClick={load}>Check again</button>
+        </div>
+      )}
+
+      {gate === 'ask' && (
+        <form className="conn-gate" onSubmit={(e) => { e.preventDefault(); setAdminKey(code.trim()); setCode(''); setGate('loading'); load(); }}>
+          <I.Lock size={22} />
+          <strong>Admin only</strong>
+          <p>Enter the admin key set on your server (<code>CUTROOM_ADMIN_KEY</code>). It stays in this tab and is forgotten when you close it.</p>
+          <input className="input input-lg" type="password" autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Admin key" aria-label="Admin key" />
+          {error && <p className="form-err" role="alert">{error}</p>}
+          <button className="btn btn-primary" type="submit" disabled={!code.trim()}>Unlock</button>
+        </form>
+      )}
+
+      {gate === 'preview' && <p className="note">This is the preview build, so nothing can be connected here. On the live app this page asks for your admin key, then lets you connect each service.</p>}
+
+      {(gate === 'open' || gate === 'preview') && (
+        <>
+          {gate === 'open' && <p className="conn-count"><b className="tnum">{count}</b> of {CONNECTIONS.length} connected</p>}
+          {GROUPS.map((g) => {
+            const specs = CONNECTIONS.filter((c) => c.group === g);
+            return (
+              <section key={g} aria-label={g} className="conn-group">
+                <h2>{g}</h2>
+                <div className="conn-grid">
+                  {specs.map((spec) => <Card key={spec.id} spec={spec} status={list?.find((c) => c.id === spec.id)} readOnly={gate === 'preview'} onChange={update} />)}
+                </div>
+              </section>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}

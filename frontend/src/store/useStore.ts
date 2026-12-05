@@ -35,7 +35,7 @@ import { aspectOf, clamp, hashHue, timecode, uid } from '@shared/util';
 export type View = 'dashboard' | 'editor';
 export type LeftTab = 'media' | 'style' | 'captions' | 'audio' | 'generate';
 export type RightTab = 'chat' | 'inspect';
-export type Home = 'home' | 'templates' | 'styles';
+export type Home = 'home' | 'templates' | 'styles' | 'connections';
 
 /** Top to bottom in draw order: what's listed first is drawn on top. */
 export const TRACKS: Track[] = [
