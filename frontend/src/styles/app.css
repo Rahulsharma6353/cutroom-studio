@@ -552,3 +552,7 @@ body { background: radial-gradient(1100px 620px at 78% -12%, var(--ambient), tra
 .playhead { border-left-color: var(--accent-hover); }
 .playhead::before { border-top-color: var(--accent-hover); }
 .input:focus, .select:focus, .textarea:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.seg-wrap { flex-wrap: wrap; }
+.seg-wrap button { flex: 1 1 40%; }
+.gen-card .form-err { font-size: 12.5px; }

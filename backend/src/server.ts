@@ -10,6 +10,7 @@ import * as director from './routes/director';
 import * as exportRoute from './routes/export';
 import * as exportsId from './routes/exports-id';
 import * as jobsId from './routes/jobs-id';
+import * as make from './routes/make';
 import * as mediaId from './routes/media-id';
 import * as style from './routes/style';
 import * as upload from './routes/upload';
@@ -40,6 +41,10 @@ app.post('/api/analyze', (c) => analyze.POST(c.req.raw));
 app.post('/api/director', (c) => director.POST(c.req.raw));
 app.post('/api/export', (c) => exportRoute.POST(c.req.raw));
 app.post('/api/style', (c) => style.POST(c.req.raw));
+app.post('/api/motion', (c) => make.MOTION(c.req.raw));
+app.post('/api/sound', (c) => make.SOUND(c.req.raw));
+app.post('/api/beats', (c) => make.BEATS(c.req.raw));
+app.get('/api/admin/engines', (c) => make.ENGINES_STATUS(c.req.raw));
 app.post('/api/style/reference', (c) => style.REFERENCE(c.req.raw));
 // Connections: service keys, admin only (CUTROOM_ADMIN_KEY), on top of the studio passcode.
 app.get('/api/admin/connections', (c) => connections.LIST(c.req.raw));

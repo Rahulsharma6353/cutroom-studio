@@ -112,3 +112,18 @@ export async function describeStyle(description: string, baseId?: string): Promi
 export interface ReferenceResult { style: EditStyle; metrics: ReferenceMetrics; read: 'frames' | 'measured' }
 export const startReferenceStyle = (id: string, name: string, baseId?: string) => post<{ jobId: string; steps: string[] }>('/api/style/reference', { id, name, baseId });
 
+
+// ---- Engines: motion graphics, made sounds, beats ----
+import type { MotionRequest } from '@shared/motion';
+
+export interface Made { id: string; url: string; name: string; duration: number }
+const runJob = async <R>(start: Promise<{ jobId: string }>, onStep: (label: string, progress: number) => void) => {
+  const { jobId } = await start;
+  return waitForJob<R>(jobId, (j) => onStep(j.steps[Math.min(j.step, j.steps.length - 1)] ?? '', j.progress));
+};
+/** Render a motion graphic on the server (HyperFrames) and return the transparent clip. */
+export const makeMotion = (req: MotionRequest, onStep: (label: string, progress: number) => void) => runJob<Made>(post('/api/motion', req), onStep);
+/** Make a sound effect from words on the server (earshot). */
+export const makeSound = (want: string, onStep: (label: string, progress: number) => void) => runJob<Made>(post('/api/sound', { want }), onStep);
+/** Tempo and beat times of an uploaded music track (librosa). */
+export const findBeats = (id: string, onStep: (label: string, progress: number) => void) => runJob<{ bpm: number; duration: number; beats: number[]; onsets: number[] }>(post('/api/beats', { id }), onStep);

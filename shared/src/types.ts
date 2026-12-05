@@ -27,6 +27,8 @@ export interface Asset {
   credit?: string; // licence credit for sourced media
   size?: number;
   serverId?: string; // set once the file is stored on the server
+  /** A full-frame motion graphic with a transparent background (rendered by HyperFrames). */
+  motion?: boolean;
   faces?: FaceSample[]; // face track in source time, so text never covers the speaker
   /** Source frame size, so faces and calm areas map correctly when the frame crops the footage. */
   width?: number;

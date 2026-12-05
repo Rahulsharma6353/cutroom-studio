@@ -179,3 +179,7 @@
   clip-path: polygon(0 12%, 3% 12%, 3% 4%, 7% 4%, 7% 0, 93% 0, 93% 5%, 97% 5%, 97% 11%, 100% 11%, 100% 88%, 97% 88%, 97% 95%, 92% 95%, 92% 100%, 8% 100%, 8% 96%, 3% 96%, 3% 89%, 0 89%); }
 .px-box > span { position: relative; color: #fff; text-shadow: none; }
 
+
+/* A motion graphic: a see-through clip covering the whole frame. */
+.gfx-motion { pointer-events: none; }
+.gfx-motion video, .gfx-motion img { width: 100%; height: 100%; object-fit: contain; display: block; }

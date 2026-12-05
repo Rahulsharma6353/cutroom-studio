@@ -1,5 +1,8 @@
 'use client';
 import { useRef, useState } from 'react';
+import { MOTION_TEMPLATES, type MotionTemplate } from '@shared/motion';
+import { hashHue } from '@shared/util';
+import { makeMotion, makeSound, online } from '../../lib/api';
 import { toUploaded } from '../../lib/files';
 import type { Asset } from '@shared/types';
 import { swatch, timecode } from '@shared/util';
@@ -99,11 +102,42 @@ const SFX = [
   { name: 'Hit', len: 0.6 }, { name: 'Click', len: 0.3 }, { name: 'Cash register', len: 1.1 },
 ];
 
+/** Describe a sound, get a sound: made on the server and dropped on the SFX layer. */
+function MakeSound() {
+  const addMade = useStore((s) => s.addMade);
+  const [want, setWant] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [last, setLast] = useState<{ name: string; url: string } | null>(null);
+  const go = async () => {
+    setError(''); setBusy('Making the sound');
+    try {
+      const made = await makeSound(want.trim(), (label) => setBusy(label || 'Making the sound'));
+      addMade({ id: `a_${made.id}`, name: made.name, kind: 'sfx', origin: 'generated', duration: made.duration, url: made.url, serverId: made.id, hue: hashHue(made.name) });
+      setLast({ name: made.name, url: made.url });
+      setWant('');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Couldn’t make that sound.'); }
+    setBusy('');
+  };
+  return (
+    <form className="gen-card" onSubmit={(e) => { e.preventDefault(); if (want.trim() && !busy) go(); }}>
+      <strong><I.Wave size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Make a sound</strong>
+      <p>Describe it in a few words. It lands on the SFX layer at the playhead.</p>
+      <input className="input" value={want} onChange={(e) => setWant(e.target.value)} placeholder="e.g. soft whoosh, camera shutter, coin drop" disabled={!online()} />
+      <button className="btn" type="submit" disabled={!want.trim() || !!busy || !online()}>{busy || 'Make sound'}</button>
+      {!online() && <small className="hint" style={{ margin: 0 }}>Works on the live app; this preview has no server.</small>}
+      {error && <p className="form-err" role="alert">{error}</p>}
+      {last && !busy && <button type="button" className="btn btn-ghost" onClick={() => { new Audio(last.url).play().catch(() => {}); }}><I.Play size={12} /> Hear “{last.name}”</button>}
+    </form>
+  );
+}
+
 function AudioPanel() {
   const insert = useStore((s) => s.insertLibrary);
   const [duck, setDuck] = useState(true);
   return (
     <>
+      <MakeSound />
       <div className="side-label">Music</div>
       <div style={{ display: 'grid', gap: 2 }}>
         {MUSIC.map((m) => (
@@ -132,6 +166,43 @@ function AudioPanel() {
   );
 }
 
+/** A motion graphic rendered on the server as a see-through clip for the Graphics layer. */
+function MotionCard() {
+  const addMade = useStore((s) => s.addMade);
+  const aspect = useStore((s) => s.project?.aspect ?? '9:16');
+  const accent = useStore((s) => s.look.accent);
+  const [tpl, setTpl] = useState<MotionTemplate>(MOTION_TEMPLATES[0]);
+  const [text, setText] = useState('');
+  const [sub, setSub] = useState('');
+  const [color, setColor] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const go = async () => {
+    setError(''); setBusy('Building the graphic');
+    try {
+      const made = await makeMotion({ template: tpl.id, text: text.trim(), sub: sub.trim() || undefined, color: color || accent, aspect }, (label, p) => setBusy(`${label || 'Rendering'}${p > 0 && p < 1 ? ` ${Math.round(p * 100)}%` : ''}`));
+      addMade({ id: `a_${made.id}`, name: made.name, kind: 'graphic', origin: 'generated', duration: made.duration, url: made.url, serverId: made.id, hue: hashHue(made.name), motion: true });
+      setText(''); setSub('');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Couldn’t make that graphic.'); }
+    setBusy('');
+  };
+  return (
+    <form className="gen-card" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) go(); }}>
+      <strong><I.Spark size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Motion graphic</strong>
+      <div className="seg seg-fill seg-wrap" role="group" aria-label="Kind of graphic">
+        {MOTION_TEMPLATES.map((m) => <button type="button" key={m.id} aria-pressed={tpl.id === m.id} onClick={() => setTpl(m)}>{m.name}</button>)}
+      </div>
+      <p>{tpl.about}</p>
+      <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={`${tpl.textLabel}: ${tpl.textHint}`} aria-label={tpl.textLabel} maxLength={60} disabled={!online()} />
+      {tpl.subLabel && <input className="input" value={sub} onChange={(e) => setSub(e.target.value)} placeholder={`${tpl.subLabel}: ${tpl.subHint}`} aria-label={tpl.subLabel} maxLength={80} disabled={!online()} />}
+      <div className="opt"><span><strong>Colour</strong><small>Starts from the style’s accent</small></span><input type="color" value={color || accent} onChange={(e) => setColor(e.target.value)} aria-label="Graphic colour" /></div>
+      <button className="btn" type="submit" disabled={!text.trim() || !!busy || !online()}>{busy || 'Make graphic'}</button>
+      {!online() && <small className="hint" style={{ margin: 0 }}>Works on the live app; this preview has no server.</small>}
+      {error && <p className="form-err" role="alert">{error}</p>}
+    </form>
+  );
+}
+
 function CreatePanel() {
   const send = useStore((s) => s.sendPrompt);
   const thinking = useStore((s) => s.thinking);
@@ -146,6 +217,7 @@ function CreatePanel() {
   return (
     <>
       <p className="note" style={{ margin: 0 }}>New assets land at <b>{scope}</b> and appear on the timeline when they’re ready.</p>
+      <MotionCard />
       <div className="gen-card">
         <strong><I.Search size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Find B-roll</strong>
         <p>Searches licensed stock first, then your uploads.</p>

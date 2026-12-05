@@ -42,6 +42,22 @@ anywhere and build with `VITE_API_URL` set to the API server.
 - `STORAGE_DIR` must be on a persistent disk, or saved keys are lost on redeploy.
 - Local: `npm run dev` also starts the admin site on http://localhost:3100.
 
+## Engines
+
+The open-source tools Cutroom runs on its own server are listed in `shared/src/engines.ts` with their
+repositories and licences, and the admin site's **Engines** tab shows which are working (`GET /api/admin/engines`).
+
+| Engine | Used for | Where |
+| --- | --- | --- |
+| FFmpeg, Whisper, Remotion, OpenCV | Reading media, transcripts, final renders, face tracking | already core |
+| HyperFrames + GSAP | Motion graphics (hero word, counter, title card, lower third) rendered as transparent WebM clips for the Graphics layer | `POST /api/motion`, `backend/src/lib/motion.ts`, Create tab |
+| earshot | A sound effect from a few words, made on the CPU | `POST /api/sound`, `backend/src/lib/sound.ts`, Audio tab |
+| librosa | Tempo and beat times of a music track | `POST /api/beats`, `backend/scripts/beats.py` (no editor UI yet) |
+
+Motion pages are written from fixed templates; the creator's words are inserted only as escaped text and the
+page loads nothing from the network. HyperFrames' frame capture can stall on small or GPU-less machines, so a
+run that goes quiet for 45 s is stopped and retried (up to 4 times); check its reliability on the real server.
+
 ## Folders
 
 ```

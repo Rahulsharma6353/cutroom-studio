@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CONNECTIONS, type ConnectionGroup, type ConnectionSpec, type ConnectionStatus } from '@shared/connections';
-import { AdminError, adminKey, listConnections, removeConnection, saveConnection, setAdminKey, testConnection } from './api';
+import { ENGINES, NOT_ENGINES, type EngineStatus } from '@shared/engines';
+import { AdminError, adminKey, listConnections, listEngines, removeConnection, saveConnection, setAdminKey, testConnection } from './api';
 import { I } from './icons';
 
 const GROUPS: ConnectionGroup[] = ['AI editor', 'Captions', 'Footage', 'Generation', 'Sound', 'Web'];
@@ -76,12 +77,62 @@ function Card({ spec, status, readOnly, onChange }: { spec: ConnectionSpec; stat
   );
 }
 
+const STATE_TEXT = { core: 'Core', wired: 'In use', ready: 'Installed' } as const;
+
+/** The open-source tools on this server: which are installed, what each does, and its licence. */
+function Engines() {
+  const [list, setList] = useState<EngineStatus[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { listEngines().then(setList).catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t check the engines.')); }, []);
+  const ok = list?.filter((e) => e.ok).length ?? 0;
+  return (
+    <>
+      {error && <p className="form-err" role="alert">{error}</p>}
+      {list && <p className="conn-count"><b className="tnum">{ok}</b> of {ENGINES.length} working on this server</p>}
+      <section className="conn-group" aria-label="Engines">
+        <h2>Built into Cutroom</h2>
+        <div className="conn-grid">
+          {ENGINES.map((e) => {
+            const st = list?.find((x) => x.id === e.id);
+            return (
+              <article key={e.id} className={`conn ${st?.ok ? 'on' : ''}`}>
+                <header className="conn-head">
+                  <span className="conn-dot" data-s={!st ? 'off' : st.ok ? 'on' : 'bad'} aria-hidden />
+                  <div>
+                    <strong>{e.name}</strong>
+                    <small>{!st ? 'Checking' : st.ok ? `Working${st.version ? ` · ${st.version}` : ''}` : 'Not working'} · {STATE_TEXT[e.state]}</small>
+                  </div>
+                </header>
+                <p className="conn-purpose">{e.role}</p>
+                {st?.note && <p className={`conn-test ${st.ok ? 'ok' : 'bad'}`}><span>{st.note}</span></p>}
+                <small className="hint" style={{ margin: 0 }}>{e.repo} · {e.licence}</small>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+      <section className="conn-group" aria-label="Not engines">
+        <h2>From your editing setup, not built in yet</h2>
+        <div className="conn-grid">
+          {NOT_ENGINES.map((e) => (
+            <article key={e.name} className="conn">
+              <header className="conn-head"><span className="conn-dot" data-s="off" aria-hidden /><div><strong>{e.name}</strong><small>{e.repo} · {e.licence}</small></div></header>
+              <p className="conn-purpose">{e.why}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
 /** Admin page: connect the outside services the editor uses. Keys go to the server and never come back. */
 export function Admin() {
   const [list, setList] = useState<ConnectionStatus[] | null>(null);
   const [gate, setGate] = useState<'loading' | 'ask' | 'setup' | 'open' | 'down'>('loading');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'connections' | 'engines'>('connections');
 
   const load = useCallback(async () => {
     if (!adminKey()) {
@@ -108,9 +159,17 @@ export function Admin() {
       {gate === 'open' && <button className="btn btn-ghost" onClick={() => { setAdminKey(''); setList(null); setGate('ask'); }}><I.Lock size={14} /> Lock</button>}
     </header>
     <main className="page-inner">
+      {gate === 'open' && (
+        <div className="seg admin-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'connections'} aria-pressed={tab === 'connections'} onClick={() => setTab('connections')}>Connections</button>
+          <button role="tab" aria-selected={tab === 'engines'} aria-pressed={tab === 'engines'} onClick={() => setTab('engines')}>Engines</button>
+        </div>
+      )}
       <header className="page-head">
-        <h1>Connections</h1>
-        <p>Connect the services the editor works with. Keys are sent once to your server, stored encrypted there, and never shown again or sent back to any browser. Creators using the editor never see this site.</p>
+        <h1>{tab === 'engines' && gate === 'open' ? 'Engines' : 'Connections'}</h1>
+        {tab === 'engines' && gate === 'open'
+          ? <p>The open-source tools that run on your server and do the editing work. Nothing here needs a key: they are installed with Cutroom.</p>
+          : <p>Connect the services the editor works with. Keys are sent once to your server, stored encrypted there, and never shown again or sent back to any browser. Creators using the editor never see this site.</p>}
       </header>
 
       {gate === 'loading' && <p className="note">Checking the server…</p>}
@@ -149,7 +208,9 @@ export function Admin() {
         </div>
       )}
 
-      {gate === 'open' && (
+      {gate === 'open' && tab === 'engines' && <Engines />}
+
+      {gate === 'open' && tab === 'connections' && (
         <>
           {gate === 'open' && <p className="conn-count"><b className="tnum">{count}</b> of {CONNECTIONS.length} connected</p>}
           {GROUPS.map((g) => {

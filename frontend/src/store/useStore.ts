@@ -183,6 +183,8 @@ interface State {
 
   addAsset: (f: UploadedFile) => void;
   placeAsset: (assetId: string) => void;
+  /** Add something the server just made (a motion graphic, a sound) to the bin and place it at the playhead, full length. */
+  addMade: (asset: Asset) => void;
   insertLibrary: (kind: 'music' | 'sfx', name: string, len: number) => void;
   setCaptions: (patch: Partial<CaptionSettings>) => void;
   applyCaptionPreset: (id: string) => void;
@@ -590,6 +592,14 @@ export const useStore = create<State>((set, get) => {
       const trackId = a.kind === 'music' ? TRACK_IDS.music : a.kind === 'sfx' ? TRACK_IDS.sfx : a.kind === 'image' || a.kind === 'graphic' ? TRACK_IDS.overlay : a.kind === 'aroll' ? TRACK_IDS.aroll : TRACK_IDS.broll;
       const len = a.duration > 0 ? Math.min(a.duration, 4) : 3;
       set({ clips: [...s.clips, { id: uid('c'), trackId, assetId: a.id, label: a.name, start: s.playhead, duration: len, in: 0, status: 'ready', hue: a.hue }] });
+    },
+    addMade: (asset) => {
+      const s = get();
+      record();
+      const sc = scopeOf(s);
+      const trackId = asset.kind === 'sfx' ? TRACK_IDS.sfx : asset.kind === 'music' ? TRACK_IDS.music : TRACK_IDS.overlay;
+      const clip: Clip = { id: uid('c'), trackId, assetId: asset.id, label: asset.name, start: sc ? sc.start : s.playhead, duration: Math.max(0.1, asset.duration || 3), in: 0, status: 'ready', hue: asset.hue };
+      set({ assets: [...s.assets, asset], clips: [...s.clips, clip], selectedClipIds: [clip.id] });
     },
     insertLibrary: (kind, name, len) => {
       const s = get();

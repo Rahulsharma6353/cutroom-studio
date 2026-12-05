@@ -454,6 +454,8 @@ function OverlayInner({ clip, asset, job, t, renderMedia, captionTop, look }: { 
     const active = Math.min(items - 1, Math.floor(((t - clip.start) / clip.duration) * items));
     return <List g={{ ...g, active }} look={look} key={clip.id} />;
   }
+  // A motion graphic fills the frame and is see-through where it has nothing to show.
+  if (asset?.motion && asset.url && clip.status === 'ready') return <div className="layer gfx-motion" key={clip.id}>{renderMedia('broll', asset, clip.in + (t - clip.start), clip)}</div>;
   return (
     <div className="gfx-image" key={clip.id}>
       {clip.status !== 'ready'
