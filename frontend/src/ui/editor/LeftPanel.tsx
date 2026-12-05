@@ -6,23 +6,29 @@ import { swatch, timecode } from '@shared/util';
 import { scopeLabel, useStore, type LeftTab } from '../../store/useStore';
 import { I } from '../icons';
 import { CaptionPanel } from './CaptionPanel';
+import { StylePanel } from './StylePanel';
 
-const TABS: { id: LeftTab; label: string }[] = [
-  { id: 'media', label: 'Media' },
-  { id: 'captions', label: 'Captions' },
-  { id: 'audio', label: 'Audio' },
-  { id: 'generate', label: 'Create' },
+const TABS: { id: LeftTab; label: string; icon: keyof typeof I }[] = [
+  { id: 'style', label: 'Style', icon: 'Sliders' },
+  { id: 'media', label: 'Media', icon: 'Film' },
+  { id: 'captions', label: 'Captions', icon: 'Text' },
+  { id: 'audio', label: 'Audio', icon: 'Music' },
+  { id: 'generate', label: 'Create', icon: 'Spark' },
 ];
 
 export function LeftPanel() {
   const tab = useStore((s) => s.leftTab);
   const setTab = useStore((s) => s.setLeftTab);
   return (
-    <aside className="side" aria-label="Assets">
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => <button key={t.id} role="tab" className="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+    <aside className="side left" aria-label="Tools">
+      <div className="rail" role="tablist" aria-orientation="vertical">
+        {TABS.map((t) => {
+          const Icon = I[t.icon];
+          return <button key={t.id} role="tab" className="rail-tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}><Icon size={18} /><span>{t.label}</span></button>;
+        })}
       </div>
-      <div className="side-scroll" role="tabpanel">
+      <div className="side-scroll" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+        {tab === 'style' && <StylePanel />}
         {tab === 'media' && <MediaBin />}
         {tab === 'captions' && <CaptionPanel />}
         {tab === 'audio' && <AudioPanel />}

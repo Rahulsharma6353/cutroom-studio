@@ -10,6 +10,7 @@ import * as exportRoute from './routes/export';
 import * as exportsId from './routes/exports-id';
 import * as jobsId from './routes/jobs-id';
 import * as mediaId from './routes/media-id';
+import * as style from './routes/style';
 import * as upload from './routes/upload';
 
 /**
@@ -36,6 +37,8 @@ app.post('/api/upload', (c) => upload.POST(c.req.raw));
 app.post('/api/analyze', (c) => analyze.POST(c.req.raw));
 app.post('/api/director', (c) => director.POST(c.req.raw));
 app.post('/api/export', (c) => exportRoute.POST(c.req.raw));
+app.post('/api/style', (c) => style.POST(c.req.raw));
+app.post('/api/style/reference', (c) => style.REFERENCE(c.req.raw));
 app.get('/api/jobs/:id', (c) => jobsId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/media/:id', (c) => mediaId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/exports/:id', (c) => exportsId.GET(c.req.raw, params(c.req.param('id'))));

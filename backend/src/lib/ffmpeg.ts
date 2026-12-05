@@ -95,3 +95,40 @@ export async function detectSilence(input: string, duration: number, onProgress:
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** Scene changes (hard cuts) in a video, as times in seconds. Works on a small copy, so it is quick. */
+export async function sceneCuts(input: string, duration: number, onProgress: (p: number) => void, threshold = 0.3): Promise<number[]> {
+  const cuts: number[] = [];
+  await run(FFMPEG, ['-i', input, '-an', '-vf', `scale=320:-2,select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-'], (line) => {
+    const m = line.match(/pts_time:([\d.]+)/);
+    // A change in the first few frames is the video starting, not a cut.
+    if (m && line.includes('showinfo') && Number(m[1]) > 0.2) cuts.push(round(Number(m[1])));
+    const t = timeOf(line);
+    if (t !== null && duration > 0) onProgress(t / duration);
+  });
+  return cuts;
+}
+
+/** Average colourfulness and brightness (0–1), from one frame a second. */
+export async function colourStats(input: string): Promise<{ saturation?: number; brightness?: number }> {
+  const sat: number[] = [];
+  const luma: number[] = [];
+  const { stdout } = await run(FFMPEG, ['-i', input, '-an', '-vf', 'fps=1,scale=160:-2,signalstats,metadata=print:file=-', '-f', 'null', '-']);
+  for (const line of stdout.split('\n')) {
+    const s = line.match(/lavfi\.signalstats\.SATAVG=([\d.]+)/);
+    const y = line.match(/lavfi\.signalstats\.YAVG=([\d.]+)/);
+    if (s) sat.push(Number(s[1]));
+    if (y) luma.push(Number(y[1]));
+  }
+  const mean = (a: number[]) => (a.length ? a.reduce((x, v) => x + v, 0) / a.length : undefined);
+  const s = mean(sat);
+  const y = mean(luma);
+  return { saturation: s === undefined ? undefined : Math.min(1, s / 128), brightness: y === undefined ? undefined : Math.min(1, y / 255) };
+}
+
+/** `count` evenly spaced frames as small JPEGs (written to `dir` as frame-1.jpg …). */
+export async function sampleFrames(input: string, dir: string, duration: number, count = 6): Promise<string[]> {
+  const every = Math.max(0.5, duration / (count + 1));
+  await run(FFMPEG, ['-y', '-ss', String(Math.min(every, Math.max(0, duration - 0.1))), '-i', input, '-an', '-vf', `fps=1/${every.toFixed(3)},scale='min(512,iw)':-2`, '-frames:v', String(count), '-q:v', '5', `${dir}/frame-%d.jpg`]);
+  return Array.from({ length: count }, (_, i) => `${dir}/frame-${i + 1}.jpg`);
+}

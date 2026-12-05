@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
 import '@shared/styles/fonts';
-import '@fontsource-variable/archivo/standard.css';
-import '@fontsource-variable/archivo/standard-italic.css';
 import { THEME_BOOT } from '../src/lib/theme-boot';
 import '@shared/styles/frame.css';
 import '../src/styles/app.css';

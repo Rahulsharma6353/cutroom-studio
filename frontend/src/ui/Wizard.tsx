@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { AspectRatio, AssetKind } from '@shared/types';
-import { TEMPLATES } from '@shared/sample';
-import { SceneThumb } from '@shared/frame/Thumb';
 import { formatBytes } from '@shared/util';
 import { toUploaded } from '../lib/files';
 import { useStore, type UploadedFile } from '../store/useStore';
 import { I } from './icons';
+import { StyleBuilder } from './StyleBuilder';
+import { StyleCard } from './StyleCard';
 
 const RATIOS: { id: AspectRatio; label: string; w: number; h: number }[] = [
   { id: 'source', label: 'Same as footage', w: 22, h: 22 },
@@ -24,8 +24,6 @@ const KINDS: { kind: AssetKind; label: string; hint: string; color: string; acce
   { kind: 'image', label: 'Brand assets', hint: 'Logos and photos for the graphics', color: 'var(--overlay)', accept: 'image/*,.ttf,.otf' },
 ];
 
-const EXPLAINER = TEMPLATES.find((t) => t.layout === 'explainer');
-
 const nameOf = (file: string) => file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
 
 export function Wizard() {
@@ -39,21 +37,31 @@ export function Wizard() {
   const [length, setLength] = useState('45 s');
   const [brief, setBrief] = useState('');
   const [over, setOver] = useState<AssetKind | null>(null);
-  const [style, setStyle] = useState<string>('');
-  const locked = style ? TEMPLATES.find((t) => t.id === style)?.aspects : undefined;
+  const styles = useStore((s) => s.styles);
+  const preset = useStore((s) => s.wizardStyle);
+  const [style, setStyle] = useState<string>(() => (styles.some((st) => st.id === preset) ? preset : styles[0].id));
+  const [building, setBuilding] = useState(false);
+  const chosen = styles.find((st) => st.id === style) ?? styles[0];
+  const locked = chosen.aspects;
   const pickStyle = (id: string) => {
     setStyle(id);
-    const only = TEMPLATES.find((t) => t.id === id)?.aspects;
+    const only = styles.find((st) => st.id === id)?.aspects;
     if (only?.length === 1) setAspect(only[0]);
   };
+  // The creator's own styles first, then the templates.
+  const ordered = [...styles.filter((st) => st.origin !== 'builtin').reverse(), ...styles.filter((st) => st.origin === 'builtin')];
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !building && close();
     window.addEventListener('keydown', onKey);
-    titleRef.current?.focus();
     return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [close, building]);
+  useEffect(() => {
+    titleRef.current?.focus();
+    if (chosen.aspects?.length === 1) setAspect(chosen.aspects[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const add = async (list: FileList | null, kind: AssetKind) => {
     if (!list?.length) return;
@@ -64,7 +72,7 @@ export function Wizard() {
   const remove = (f: UploadedFile) => setFiles((all) => all.filter((x) => x !== f));
 
   const hasAroll = files.some((f) => f.kind === 'aroll');
-  const start = () => create({ templateId: style || undefined, title: title.trim() || 'Untitled video', aspect, brief: [brief.trim(), length !== 'Keep all' ? `keep it under ${length.replace(' s', ' seconds')}` : ''].filter(Boolean).join('. '), files });
+  const start = () => create({ templateId: style, title: title.trim() || 'Untitled video', aspect, brief: [brief.trim(), length !== 'Keep all' ? `keep it under ${length.replace(' s', ' seconds')}` : ''].filter(Boolean).join('. '), files });
 
   return (
     <div className="scrim" role="dialog" aria-modal="true" aria-labelledby="wiz-title" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -110,23 +118,17 @@ export function Wizard() {
               <span>Title</span>
               <input ref={titleRef} className="input input-lg" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="3 AI tools that save 10 hours" />
             </label>
-            {EXPLAINER && (
-              <div className="field">
-                <span>Style</span>
-                <div className="styles" role="group" aria-label="Style">
-                  <button className="style-card" aria-pressed={style === ''} onClick={() => pickStyle('')}>
-                    <span className="style-media"><SceneThumb hue={200} person style={{ height: '100%', aspectRatio: '9 / 16' }} /></span>
-                    <span className="style-text"><strong>House</strong><small>Pixel captions beside you, UI cards, sound design. Any shape.</small></span>
-                  </button>
-                  <button className="style-card" aria-pressed={style === EXPLAINER.id} onClick={() => pickStyle(EXPLAINER.id)}>
-                    <span className="style-media">
-                      <video src={EXPLAINER.previewVideo} autoPlay muted loop playsInline preload="metadata" aria-label="Explainer style example" />
-                    </span>
-                    <span className="style-text"><strong>{EXPLAINER.name}</strong><small>Setup line and bold key line, each its own layer. Calm-space placement, face clear, Reels safe area. 9:16.</small></span>
-                  </button>
-                </div>
+            <div className="field">
+              <span>Style<em className="field-note"> · {chosen.name}: {chosen.description}</em></span>
+              <div className="style-pick" role="group" aria-label="Style">
+                <button type="button" className="style-new" onClick={() => setBuilding(true)}>
+                  <I.Wand size={18} />
+                  <strong>Make your own</strong>
+                  <small>Describe it, or copy a video’s style</small>
+                </button>
+                {ordered.map((st) => <StyleCard key={st.id} style={st} compact selected={style === st.id} onPick={() => pickStyle(st.id)} />)}
               </div>
-            )}
+            </div>
             <div className="field">
               <span>Shape{locked?.length === 1 ? <em className="field-note"> · {locked[0]} for this style</em> : null}</span>
               <div className="shapes" role="group" aria-label="Shape">
@@ -147,7 +149,7 @@ export function Wizard() {
             </div>
             <label className="field">
               <span>Notes for the editor</span>
-              <textarea className="textarea" rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="Hinglish captions, add music, more B-roll in the middle" />
+              <textarea className="textarea" rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="Anything this video needs on top of the style: Hinglish captions, more B-roll in the middle, a lower third with my name" />
             </label>
           </section>
         </div>
@@ -162,6 +164,7 @@ export function Wizard() {
           </div>
         </div>
       </div>
+      {building && <StyleBuilder inVideo onClose={() => setBuilding(false)} onMade={(st) => pickStyle(st.id)} />}
     </div>
   );
 }

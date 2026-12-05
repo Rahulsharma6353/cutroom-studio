@@ -36,11 +36,7 @@ export function ChatPanel() {
   };
 
   return (
-    <aside className="side right" aria-label="Editor chat">
-      <div className="chat-head">
-        <strong><I.Spark /> Editor</strong>
-        <small>Edits only what you select</small>
-      </div>
+    <div className="chat">
       <div className="chat-log" ref={log} aria-live="polite">
         {messages.map((m) => {
           const cs = m.changeSetId ? changeSets.find((c) => c.id === m.changeSetId) : undefined;
@@ -78,7 +74,7 @@ export function ChatPanel() {
           <button className="send" onClick={() => submit()} disabled={!text.trim() || thinking} aria-label="Send"><I.Send /></button>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
 

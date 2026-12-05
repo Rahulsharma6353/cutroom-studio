@@ -92,3 +92,22 @@ export interface BrollAnalysis { duration: number; width?: number; height?: numb
 export const startAnalysis = (id: string) => post<{ jobId: string; steps: string[] }>('/api/analyze', { id });
 export const startBrollAnalysis = (id: string) => post<{ jobId: string; steps: string[] }>('/api/analyze', { id, light: true });
 export const startExport = (body: unknown) => post<{ jobId: string; steps: string[] }>('/api/export', body);
+
+// ---- Editing styles ----
+import { BUILTIN_STYLES, findStyle, sanitizeStyle, styleFromDescription, type EditStyle, type ReferenceMetrics } from '@shared/style';
+import { uid } from '@shared/util';
+
+/** A style from the creator's words. The server reads subtler asks; offline, the built-in reader answers. */
+export async function describeStyle(description: string, baseId?: string): Promise<EditStyle> {
+  const base = findStyle(BUILTIN_STYLES, baseId);
+  if (online()) {
+    try {
+      const res = await post<{ style: unknown }>('/api/style', { description, baseId });
+      return sanitizeStyle(res.style, base);
+    } catch { /* fall through to the local reader */ }
+  }
+  return styleFromDescription(description, base, uid('style'));
+}
+
+export interface ReferenceResult { style: EditStyle; metrics: ReferenceMetrics; read: 'frames' | 'measured' }
+export const startReferenceStyle = (id: string, name: string, baseId?: string) => post<{ jobId: string; steps: string[] }>('/api/style/reference', { id, name, baseId });

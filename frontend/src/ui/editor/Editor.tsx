@@ -2,17 +2,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { duration, useStore } from '../../store/useStore';
 import { I } from '../icons';
-import { ChatPanel } from './ChatPanel';
 import { ExportDialog } from './ExportDialog';
 import { LeftPanel } from './LeftPanel';
 import { Player } from './Player';
+import { RightPanel } from './RightPanel';
 import { Timeline } from './Timeline';
 import { TopBar } from './TopBar';
 
 export function Editor() {
   const building = useStore((s) => s.building);
   const exportOpen = useStore((s) => s.exportOpen);
-  const [tlHeight, setTlHeight] = useState(272);
+  const [tlHeight, setTlHeight] = useState(292);
 
   // Generation jobs and playback both run on one clock.
   useEffect(() => {
@@ -51,11 +51,12 @@ export function Editor() {
       if (e.code === 'Space') { e.preventDefault(); s.togglePlay(); }
       else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? s.redo() : s.undo(); }
       else if (e.key === 's' && !mod) s.splitAtPlayhead();
+      else if (e.key === 'd' && mod) { e.preventDefault(); s.duplicateSelected(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') s.deleteSelected();
       else if (e.key === 'Escape') s.clearSelection();
       else if (e.key === 'ArrowLeft') s.setPlayhead(s.playhead - (e.shiftKey ? 1 : 1 / 30));
       else if (e.key === 'ArrowRight') s.setPlayhead(s.playhead + (e.shiftKey ? 1 : 1 / 30));
-      else if (e.key === '/') { e.preventDefault(); document.getElementById('composer')?.focus(); }
+      else if (e.key === '/') { e.preventDefault(); s.setRightTab('chat'); requestAnimationFrame(() => document.getElementById('composer')?.focus()); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -69,7 +70,7 @@ export function Editor() {
       <div className="work">
         <LeftPanel />
         <Player />
-        <ChatPanel />
+        <RightPanel />
       </div>
       <Timeline onResize={setTlHeight} height={tlHeight} />
       {exportOpen && <ExportDialog />}

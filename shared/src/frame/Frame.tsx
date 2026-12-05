@@ -263,16 +263,18 @@ export function Frame({ t, clips, assets, words, captions, look = DEFAULT_LOOK, 
         </div>
       )}
       {showBase && b && (
-        <div className="layer" style={{ filter: GRADE[look.brollGrade ?? look.grade], bottom: split ? '50%' : 0 }}>
+        <div className="layer" style={{ filter: GRADE[look.brollGrade ?? look.grade], bottom: split ? '50%' : 0, opacity: b.opacity }}>
           <BRoll clip={b} asset={asset(b)} job={job(b)} t={t} renderMedia={renderMedia} look={look} />
         </div>
       )}
       {showBase && look.vignette && <div className={`vignette ${look.grade === 'cinematic' ? 'cine' : ''}`} aria-hidden />}
       {showXp && xp.look.map((c) => <FilmLook key={c.id} spec={c.filmLook!} />)}
       {showGfx && scene && <PagesScene g={scene.graphic!} age={t - scene.start} dur={scene.duration} />}
-      {showGfx && placed.map(({ c, zone }) => (
-        <Overlay key={c.id} clip={c} asset={asset(c)} job={job(c)} t={t} renderMedia={renderMedia} look={look} captionTop={captions.enabled ? captions.position : null} zone={zone} />
-      ))}
+      {showGfx && placed.map(({ c, zone }) => {
+        const el = <Overlay key={c.id} clip={c} asset={asset(c)} job={job(c)} t={t} renderMedia={renderMedia} look={look} captionTop={captions.enabled ? captions.position : null} zone={zone} />;
+        // Faded graphics get their own layer; solid ones keep the plain structure.
+        return c.opacity !== undefined && c.opacity < 1 ? <div key={c.id} className="layer" style={{ opacity: c.opacity, pointerEvents: 'none' }}>{el}</div> : el;
+      })}
       {showXp && xp.labels.map((c) => <LabelStack key={c.id} g={c.graphic!} age={c.in + t - c.start} />)}
       {showXp && xp.setup.map((c) => <TextLine key={c.id} spec={c.text!} local={c.in + t - c.start} />)}
       {showXp && xp.key.map((c) => <TextLine key={c.id} spec={c.text!} local={c.in + t - c.start} />)}

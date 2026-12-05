@@ -21,6 +21,8 @@ export function Timeline({ height, onResize }: { height: number; onResize: (h: n
   const playing = useStore((s) => s.playing);
   const selection = useStore((s) => s.selection);
   const selected = useStore((s) => s.selectedClipIds);
+  const hidden = useStore((s) => s.hiddenTracks);
+  const locked = useStore((s) => s.lockedTracks);
   const pps = useStore((s) => s.pxPerSec);
   const total = useStore(duration);
   // Layer tracks (explainer) appear only when the edit uses them.
@@ -81,6 +83,7 @@ export function Timeline({ height, onResize }: { height: number; onResize: (h: n
 
   const onClipDown = (e: RPE, c: Clip, mode: 'move' | 'left' | 'right') => {
     e.stopPropagation();
+    if (st().lockedTracks.includes(c.trackId)) return;
     if (mode === 'move') st().selectClip(c.id, e.shiftKey || e.metaKey);
     const x0 = e.clientX;
     let started = false;
@@ -124,16 +127,20 @@ export function Timeline({ height, onResize }: { height: number; onResize: (h: n
       <div className="tl-resize" onPointerDown={onResizeDown} aria-hidden />
       <div className="tl-tools">
         <button className="icon-btn" onClick={() => st().splitAtPlayhead()} title="Split at playhead (S)" aria-label="Split at playhead"><I.Split /></button>
+        <button className="icon-btn" onClick={() => st().duplicateSelected()} disabled={!selected.length} title="Duplicate (Ctrl+D)" aria-label="Duplicate selected clips"><I.Copy /></button>
         <button className="icon-btn" onClick={() => st().deleteSelected()} disabled={!selection && !selected.length} title="Delete (Del)" aria-label="Delete selection"><I.Trash /></button>
+        <button className="icon-btn" onClick={() => st().setRightTab('inspect')} disabled={!selected.length} title="Clip settings (double-click a clip)" aria-label="Clip settings"><I.Sliders /></button>
         <div className="spacer" />
-        <span className="tl-hint">{selection ? `Selected ${timecode(selection.start)}–${timecode(selection.end)}. Ask the editor to change it.` : 'Drag across the timeline to select a part for the editor'}</span>
+        <span className="tl-hint">{selection ? `Selected ${timecode(selection.start)}–${timecode(selection.end)}. Ask the editor to change it.` : 'Drag across the timeline to select a part for the editor. Double-click a clip for its settings.'}</span>
         <input className="zoom" type="range" min={12} max={160} value={pps} onChange={(e) => st().setPxPerSec(Number(e.target.value))} aria-label="Timeline zoom" />
       </div>
       <div className="tl-body">
         <div className="tl-heads">
           {rows.map((tr) => (
-            <div key={tr.id} className="tl-head" style={{ ['--row-h' as string]: `${ROW_H[tr.kind]}px` }}>
-              <i style={{ background: TRACK_COLOR[tr.kind] }} />{tr.label}
+            <div key={tr.id} className={`tl-head ${hidden.includes(tr.id) ? 'off' : ''}`} style={{ ['--row-h' as string]: `${ROW_H[tr.kind]}px` }}>
+              <i style={{ background: TRACK_COLOR[tr.kind] }} /><span>{tr.label}</span>
+              <button className={`tl-tog ${hidden.includes(tr.id) ? 'on' : ''}`} onClick={() => st().toggleTrackHidden(tr.id)} aria-pressed={hidden.includes(tr.id)} aria-label={`${hidden.includes(tr.id) ? 'Show' : 'Hide'} ${tr.label}`} title={hidden.includes(tr.id) ? 'Show this layer' : 'Hide this layer (preview and export)'}>{hidden.includes(tr.id) ? <I.EyeOff size={13} /> : <I.Eye size={13} />}</button>
+              {tr.kind !== 'captions' && <button className={`tl-tog ${locked.includes(tr.id) ? 'on' : ''}`} onClick={() => st().toggleTrackLocked(tr.id)} aria-pressed={locked.includes(tr.id)} aria-label={`${locked.includes(tr.id) ? 'Unlock' : 'Lock'} ${tr.label}`} title={locked.includes(tr.id) ? 'Unlock this layer' : 'Lock this layer'}>{locked.includes(tr.id) ? <I.Lock size={13} /> : <I.Unlock size={13} />}</button>}
             </div>
           ))}
         </div>
@@ -146,7 +153,7 @@ export function Timeline({ height, onResize }: { height: number; onResize: (h: n
               })}
             </div>
             {rows.map((tr) => (
-              <div key={tr.id} className={`row ${tr.kind === 'captions' && !captionsOn ? 'captions-off' : ''}`} style={{ ['--row-h' as string]: `${ROW_H[tr.kind]}px` }}>
+              <div key={tr.id} className={`row ${tr.kind === 'captions' && !captionsOn ? 'captions-off' : ''} ${hidden.includes(tr.id) ? 'row-off' : ''} ${locked.includes(tr.id) ? 'row-locked' : ''}`} style={{ ['--row-h' as string]: `${ROW_H[tr.kind]}px` }}>
                 {tr.kind === 'captions'
                   ? words.map((w) => (
                       <div key={w.id} className={`word-block ${w.filler ? 'f' : ''}`} style={{ left: w.t * pps, width: Math.max(2, w.d * pps - 1) }} title={w.w}>{pps > 40 ? w.w : ''}</div>
@@ -159,6 +166,7 @@ export function Timeline({ height, onResize }: { height: number; onResize: (h: n
                           className={`clip ${selected.includes(c.id) ? 'sel' : ''} ${c.changeSetId ? 'ai' : ''} ${c.status !== 'ready' ? 'pending' : ''}`}
                           style={{ left: c.start * pps, width: Math.max(4, c.duration * pps - 1), background: TRACK_COLOR[tr.kind] }}
                           onPointerDown={(e) => onClipDown(e, c, 'move')}
+                          onDoubleClick={() => { if (!locked.includes(c.trackId)) st().setRightTab('inspect'); }}
                           title={c.label}
                         >
                           <div className="handle l" onPointerDown={(e) => onClipDown(e, c, 'left')} />

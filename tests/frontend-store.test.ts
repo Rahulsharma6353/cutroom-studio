@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { useStore } from '../frontend/src/store/useStore';
+import { useStore, visibleClips } from '../frontend/src/store/useStore';
 import type { DirectorResponse, Project } from '../shared/src/types';
 
 const originalFetch = globalThis.fetch;
@@ -131,4 +131,30 @@ test('an older response cannot alter a newer pending request in the same project
   await newRequest;
   assert.equal(useStore.getState().messages.at(-1)?.text, 'Kept the current edit.');
   assert.equal(useStore.getState().thinking, false);
+});
+
+test('re-cutting in a changed style replaces the cut and can be undone', async () => {
+  await openProject(projectIds[0]);
+  const before = useStore.getState();
+  assert.ok(before.uncut, 'the uncut take is kept for re-cuts');
+  assert.equal(before.pauses.length, 0);
+
+  before.updateStyle({ cut: { pace: 'Calm' } });
+  assert.equal(useStore.getState().clips, before.clips, 'cut settings wait for a re-cut');
+  useStore.getState().recut();
+  const after = useStore.getState();
+  assert.ok(after.pauses.length > 0, 'a calm re-cut keeps short breaths');
+  assert.equal(after.changeSets.at(-1)?.prompt, 'Re-cut');
+
+  after.undo();
+  assert.equal(useStore.getState().pauses.length, 0, 'undo brings the old cut back');
+});
+
+test('hidden layers are left out of what is shown and exported', async () => {
+  await openProject(projectIds[1]);
+  const s = useStore.getState();
+  const sfx = s.clips.filter((c) => c.trackId === 't-sfx').length;
+  assert.ok(sfx > 0);
+  s.toggleTrackHidden('t-sfx');
+  assert.equal(visibleClips(useStore.getState()).length, s.clips.length - sfx);
 });

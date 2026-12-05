@@ -60,6 +60,8 @@ export interface Clip {
   jobId?: string;
   changeSetId?: string;
   zoom?: number; // punch-in scale, 1 = none
+  /** 0–1, for B-roll and graphics; fully solid when unset. */
+  opacity?: number;
   graphic?: GraphicSpec;
   /** A line of text that is its own layer (explainer style): setup line or key line. */
   text?: TextSpec;
@@ -205,6 +207,8 @@ export interface TimelineSnapshot {
   words: Word[];
   pauses: Pause[];
   captions: CaptionSettings;
+  /** Present on snapshots taken since looks became editable; older ones leave the look as it is. */
+  look?: Look;
 }
 
 export interface Selection {
@@ -251,6 +255,7 @@ export interface Project {
   status: 'Draft' | 'Editing' | 'Rendering' | 'Exported';
   hue: number;
   duration: number;
+  /** The editing style this project was cut in (a built-in template or one of the creator's own). */
   templateId?: string;
   /** Where each track has clips, saved when you leave the editor (drives the dashboard's mini timeline). */
   summary?: ProjectSummary;

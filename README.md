@@ -4,6 +4,25 @@ AI video editor for short-form creators: drop footage, get a first cut (pauses o
 UI graphics and sound placed, all kept clear of the speaker's face), refine it by chatting about a
 selected part, then export an MP4 or a Premiere Pro project.
 
+## Editing styles
+
+Every video is cut in an **editing style**: one object (`shared/src/style.ts`, `EditStyle`) holding the pace
+and what gets cut, the caption look, colour grade and camera feel, B-roll, graphics and sound. The built-in
+templates, styles a creator describes in words, and styles read off a reference video are all that same
+shape, so one function (`cutInStyle` in `shared/src/autoEdit.ts`) makes the first cut for any of them.
+
+- **Templates** (Home, Templates): the built-in styles. Use one, or copy it to My styles and change it.
+- **Describe it**: `POST /api/style` turns a description into a style. With `ANTHROPIC_API_KEY` the AI
+  director fills in the settings; without it the built-in reader (`styleFromDescription`) does.
+- **Copy a video's style**: `POST /api/style/reference` on an uploaded video counts its cuts (FFmpeg scene
+  detection) for the pace and measures colour; with `ANTHROPIC_API_KEY` it also reads the caption look off
+  sampled frames. Without the key only pace and grade are measured and the rest starts from a template.
+- **In the editor**, the Style panel changes any setting. Look and caption changes show at once; cut, B-roll
+  and sound changes apply on **Re-cut**, which cuts the original footage again (undoable). Save the result
+  to My styles to reuse it. Own styles are kept in the browser (`localStorage`) until accounts exist.
+- **Layers**: each track can be hidden (left out of preview and export) or locked from its header.
+  Double-click a clip for its settings (timing, zoom, opacity, graphic text).
+
 ## Folders
 
 ```
@@ -21,12 +40,12 @@ Cutroom/
 | `shared/src/frame/` | `Frame.tsx` (one frame of the edit), `UICard.tsx` (motion graphics), caption layout |
 | `shared/src/styles/frame.css` | Styles for the video frame only (used by the renderer and the editor) |
 | `shared/assets/` | Brand marks and sound effects, served by the backend at `/brand` and `/sfx` |
-| `backend/src/server.ts` | Routes: `upload`, `media/:id`, `analyze`, `jobs/:id`, `director`, `export`, `exports/:id` |
+| `backend/src/server.ts` | Routes: `upload`, `media/:id`, `analyze`, `jobs/:id`, `director`, `style`, `style/reference`, `export`, `exports/:id` |
 | `backend/src/lib/` | Storage, FFmpeg, speech-to-text, job queue, analysis, render, Premiere export, director |
 | `backend/composition/` | Remotion composition the renderer bundles |
 | `backend/scripts/` | Face tracking, local transcription, Premiere packager, layer renders, model setup |
 | `backend/models/` | YuNet face detector; Whisper turbo after `npm run setup` |
-| `frontend/src/ui/` | Dashboard, new-video sheet, editor |
+| `frontend/src/ui/` | Home, template gallery, style builder, new-video sheet, editor |
 | `frontend/preview/` | Single-file, server-free design preview (`npm run preview:build -w frontend`) |
 
 ## Run it

@@ -1,18 +1,29 @@
 'use client';
 import { create } from 'zustand';
 import { online, startAnalysis, startBrollAnalysis, uploadFile, waitForJob, type Analysis, type BrollAnalysis } from '../lib/api';
-import { baseTimeline } from '@shared/autoEdit';
+import { baseTimeline, cutInStyle } from '@shared/autoEdit';
+import { BUILTIN_STYLES, findStyle, forkStyle, HOUSE_STYLE_ID, needsRecut, patchStyle, sanitizeStyle, type EditStyle, type StylePatch } from '@shared/style';
 import { askDirector } from '../lib/director-client';
 import { planEdit } from '@shared/director-mock';
 import { applyOps, TRACK_IDS, timelineDuration, validateOps } from '@shared/ops';
 import { buildTranscript, captionsFromPreset, DEFAULT_LOOK, SAMPLE_PROJECTS, TEMPLATES } from '@shared/sample';
-import { explainerBroll, explainerLayers } from '@shared/explainer';
-import { ratioOf } from '@shared/frame/Thumb';
 
-/** The house style every first cut uses: pixel captions, punch-ins, sound design. Not shown as a choice. */
-const HOUSE = TEMPLATES.find((t) => t.id === 'pixel-talk') ?? TEMPLATES[0];
-/** The style a project is cut in: a chosen style (Explainer) or the house style. */
-const templateFor = (p: Pick<Project, 'templateId'>) => TEMPLATES.find((t) => t.id === p.templateId && t.layout === 'explainer') ?? HOUSE;
+/** The style used when none is chosen: pixel captions, punch-ins, sound design. */
+const HOUSE = TEMPLATES.find((t) => t.id === HOUSE_STYLE_ID) ?? TEMPLATES[0];
+
+/** The creator's own styles live in this browser until accounts exist. */
+const STYLES_KEY = 'cutroom-styles';
+function readOwnStyles(): EditStyle[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    const house = findStyle(BUILTIN_STYLES);
+    return raw.map((r) => sanitizeStyle(r, house)).filter((st) => st.origin !== 'builtin' && !BUILTIN_STYLES.some((b) => b.id === st.id));
+  } catch { return []; }
+}
+function writeOwnStyles(styles: EditStyle[]) {
+  try { localStorage.setItem(STYLES_KEY, JSON.stringify(styles.filter((st) => st.origin !== 'builtin'))); } catch { /* private window or no storage: styles last for this visit */ }
+}
 
 const ANALYZE_STEPS = ['Reading footage', 'Making a preview copy', 'Finding pauses and your face', 'Transcribing speech'];
 import type {
@@ -22,7 +33,9 @@ import type {
 import { aspectOf, clamp, hashHue, timecode, uid } from '@shared/util';
 
 export type View = 'dashboard' | 'editor';
-export type LeftTab = 'media' | 'captions' | 'audio' | 'generate';
+export type LeftTab = 'media' | 'style' | 'captions' | 'audio' | 'generate';
+export type RightTab = 'chat' | 'inspect';
+export type Home = 'home' | 'templates' | 'styles';
 
 /** Top to bottom in draw order: what's listed first is drawn on top. */
 export const TRACKS: Track[] = [
@@ -54,9 +67,12 @@ export interface WizardResult {
   aspect: AspectRatio;
   brief: string;
   files: UploadedFile[];
-  /** A chosen style (e.g. 'explainer'); the house style when unset. */
+  /** The editing style to cut in (a template or one of the creator's own); the house style when unset. */
   templateId?: string;
 }
+
+/** The timeline before any cutting: what a re-cut starts from. */
+interface Uncut { clips: Clip[]; words: Word[]; pauses: Pause[] }
 
 interface BuildStatus {
   steps: string[];
@@ -87,6 +103,20 @@ interface State {
   pauses: Pause[];
   captions: CaptionSettings;
   look: Look;
+  /** Every editing style on offer: the built-in templates, then the creator's own. */
+  styles: EditStyle[];
+  /** This project's working style. Captions and look are edited live; the rest takes effect on a re-cut. */
+  style: EditStyle;
+  /** The style the current cut was made in, to tell when a re-cut is due. */
+  cutStyle: EditStyle | null;
+  uncut: Uncut | null;
+  brief: string;
+  hiddenTracks: string[];
+  lockedTracks: string[];
+  rightTab: RightTab;
+  home: Home;
+  /** Style to preselect when the new-video sheet opens. */
+  wizardStyle: string;
   jobs: Job[];
   changeSets: ChangeSet[];
   messages: ChatMessage[];
@@ -107,7 +137,8 @@ interface State {
 
   go: (view: View) => void;
   wizardFiles: UploadedFile[];
-  openWizard: (files?: UploadedFile[]) => void;
+  openWizard: (files?: UploadedFile[], styleId?: string) => void;
+  setHome: (h: Home) => void;
   closeWizard: () => void;
   openProject: (id: string) => void;
   createProject: (r: WizardResult) => void;
@@ -123,6 +154,23 @@ interface State {
   clearSelection: () => void;
   setPxPerSec: (n: number) => void;
   setLeftTab: (t: LeftTab) => void;
+  setRightTab: (t: RightTab) => void;
+  toggleTrackHidden: (trackId: string) => void;
+  toggleTrackLocked: (trackId: string) => void;
+  updateClip: (id: string, patch: Partial<Clip>) => void;
+  duplicateSelected: () => void;
+
+  /** Change the working style. Caption and look changes show at once; cut changes wait for recut(). */
+  updateStyle: (patch: StylePatch) => void;
+  setLook: (patch: Partial<Look>) => void;
+  /** Cut the original footage again in the working style. */
+  recut: () => void;
+  /** Switch this project to another style: its look right away, and a fresh cut when `recut` is set. */
+  applyStyle: (id: string, recut: boolean) => void;
+  /** Keep the working style (with the current captions and look) as one of the creator's own. Returns its id. */
+  saveStyle: (name: string) => string;
+  addStyle: (style: EditStyle) => void;
+  removeStyle: (id: string) => void;
   setExportOpen: (o: boolean) => void;
 
   beginGesture: () => void;
@@ -146,7 +194,14 @@ interface State {
   tickJobs: (dt: number) => void;
 }
 
-const snap = (s: State): TimelineSnapshot => ({ clips: s.clips, words: s.words, pauses: s.pauses, captions: s.captions });
+const snap = (s: State): TimelineSnapshot => ({ clips: s.clips, words: s.words, pauses: s.pauses, captions: s.captions, look: s.look });
+
+/** The working style as it stands: its cut settings with the captions and look on screen now. */
+export const currentStyle = (s: Pick<State, 'style' | 'captions' | 'look'>): EditStyle => ({ ...s.style, captions: s.captions, look: s.look });
+/** True when cut settings changed since the cut was made, so the timeline no longer matches the style. */
+export const recutDue = (s: Pick<State, 'style' | 'cutStyle'>) => !!s.cutStyle && needsRecut(s.style, s.cutStyle);
+/** Clips on tracks the creator has hidden are left out of the preview and the export. */
+export const visibleClips = (s: Pick<State, 'clips' | 'hiddenTracks'>) => (s.hiddenTracks.length ? s.clips.filter((c) => !s.hiddenTracks.includes(c.trackId)) : s.clips);
 
 /** Where each track has material, for the dashboard's mini timeline. */
 export function summarize(clips: Clip[], words: Word[], lastChange?: string): ProjectSummary {
@@ -173,7 +228,7 @@ export function summarize(clips: Clip[], words: Word[], lastChange?: string): Pr
 }
 
 /** What a project's editor holds, kept for the session so reopening resumes the real edit. */
-type Saved = Pick<State, 'assets' | 'clips' | 'words' | 'pauses' | 'captions' | 'look' | 'jobs' | 'changeSets' | 'messages' | 'sampleTranscript'>;
+type Saved = Pick<State, 'assets' | 'clips' | 'words' | 'pauses' | 'captions' | 'look' | 'jobs' | 'changeSets' | 'messages' | 'sampleTranscript' | 'style' | 'cutStyle' | 'uncut' | 'brief' | 'hiddenTracks' | 'lockedTracks'>;
 const saved = new Map<string, Saved>();
 
 /** The sample projects open on the sample talk with the house first cut; their mini timeline shows that cut. */
@@ -212,47 +267,28 @@ export const useStore = create<State>((set, get) => {
   const loadTimeline = (projectIn: Project, aroll: Asset, extra: Asset[], firstPass: boolean, media?: RealMedia, brief = '') => {
     let project = projectIn;
     const { words, pauses, duration: dur } = media ?? buildTranscript();
-    const template = templateFor(project);
+    const style = findStyle(get().styles, project.templateId);
     const clips = baseTimeline(aroll, pauses, dur, words);
     project = { ...project, duration: Math.round(dur) };
     set((st) => ({ projects: st.projects.map((p) => (p.id === project.id ? project : p)) }));
     set({
       project, assets: [aroll, ...extra], clips, words, pauses,
-      captions: captionsFromPreset(template.captionPreset, false), look: template.look,
+      captions: { ...style.captions, enabled: false }, look: style.look,
+      style, cutStyle: null, uncut: { clips, words, pauses }, brief, hiddenTracks: [], lockedTracks: [], rightTab: 'chat',
       jobs: [], changeSets: [], messages: [], thinking: false, playhead: 0, playing: false, selection: null,
       selectedClipIds: [], past: [], future: [], view: 'editor', wizardOpen: false, sampleTranscript: !media,
     });
     if (firstPass) {
-      const s = get();
-      // The brief's own asks ("add music", "captions off"…) ride along with the house recipe.
-      const plan = { prompt: [template.firstPass, brief].filter(Boolean).join('. '), selection: null, duration: duration(s), context: { words, pauses, clips, aspect: project.aspect } };
-      // First pass runs locally for speed; the same ops would come from the server director.
-      import('@shared/director-mock').then(({ planEdit }) => {
-        const res = planEdit(plan);
-        const csId = uid('cs');
-        const before = snap(get());
-        const out = applyOps(before, validateOps(res.ops, null, plan.duration), csId);
-        let summary = res.summary;
-        let captionsOn = true;
-        if (template.layout === 'explainer') {
-          // Explainer: B-roll on the beats, then every line, label stack, the look and the plate as their own clips.
-          const assetsNow = [...get().assets, ...out.assets];
-          const broll = explainerBroll({ clips: out.clips, words: out.words, assets: assetsNow }).map((c) => ({ ...c, changeSetId: csId }));
-          const withBroll = [...out.clips, ...broll];
-          const layers = explainerLayers({ clips: withBroll, words: out.words, assets: assetsNow, ratio: ratioOf(project.aspect) }).map((c) => ({ ...c, changeSetId: csId }));
-          out.clips = [...withBroll, ...layers];
-          captionsOn = false;
-          const n = (id: string) => layers.filter((c) => c.trackId === id).length;
-          summary = `${res.summary.replace(/\.$/, '')}, laid out ${n(TRACK_IDS.setup) + n(TRACK_IDS.key)} text lines as separate setup and key layers${n(TRACK_IDS.labels) ? `, ${n(TRACK_IDS.labels)} label stack${n(TRACK_IDS.labels) > 1 ? 's' : ''}` : ''}${broll.length ? `, cut in ${broll.length} B-roll shot${broll.length > 1 ? 's' : ''}` : ''}, and added the paper background and film grain`;
-        }
-        set((st) => ({
-          clips: out.clips, words: out.words, pauses: out.pauses,
-          captions: { ...captionsFromPreset(template.captionPreset, captionsOn) },
-          assets: [...st.assets, ...out.assets], jobs: [...st.jobs, ...out.jobs],
-          changeSets: [{ id: csId, prompt: 'First cut', summary, scope: 'Whole video', status: 'accepted', snapshot: before }],
-          messages: [{ id: uid('m'), role: 'editor', text: `Your first cut is ready. I ${summary.charAt(0).toLowerCase()}${summary.slice(1)}.${media && media.transcript !== 'speech' ? (media.transcript === 'failed' ? ' Speech-to-text didn’t respond, so there are no captions yet.' : ' Captions need speech-to-text, which isn’t set up on this server yet.') : ''} Select any part of the timeline and tell me what to change.`, changeSetId: csId }],
-        }));
-      });
+      // The first cut runs locally for speed; the same ops would come from the server director.
+      const csId = uid('cs');
+      const before = snap(get());
+      const out = cutInStyle({ clips, words, pauses, assets: get().assets, style, aspect: project.aspect, brief, changeSetId: csId });
+      set((st) => ({
+        clips: out.clips, words: out.words, pauses: out.pauses, captions: out.captions, look: out.look, cutStyle: style,
+        assets: [...st.assets, ...out.assets], jobs: [...st.jobs, ...out.jobs],
+        changeSets: [{ id: csId, prompt: 'First cut', summary: out.summary, scope: 'Whole video', status: 'accepted', snapshot: before }],
+        messages: [{ id: uid('m'), role: 'editor', text: `Your first cut is ready, in the ${style.name} style. I ${out.summary.charAt(0).toLowerCase()}${out.summary.slice(1)}.${media && media.transcript !== 'speech' ? (media.transcript === 'failed' ? ' Speech-to-text didn’t respond, so there are no captions yet.' : ' Captions need speech-to-text, which isn’t set up on this server yet.') : ''} Select any part of the timeline and tell me what to change.`, changeSetId: csId }],
+      }));
     }
   };
 
@@ -315,24 +351,27 @@ export const useStore = create<State>((set, get) => {
     setQuery: (query) => set({ query }),
     projects: (() => { const sum = sampleSummary(); return SAMPLE_PROJECTS.map((p) => ({ ...p, summary: sum })); })(), project: null,
     assets: [], clips: [], words: [], pauses: [], captions: captionsFromPreset('bold-pop'), look: DEFAULT_LOOK,
+    styles: [...BUILTIN_STYLES, ...readOwnStyles()], style: findStyle(BUILTIN_STYLES), cutStyle: null, uncut: null, brief: '',
+    hiddenTracks: [], lockedTracks: [], rightTab: 'chat', home: 'home', wizardStyle: '',
     jobs: [], changeSets: [], messages: [], thinking: false,
     playhead: 0, playing: false, selection: null, selectedClipIds: [], pxPerSec: 34,
-    leftTab: 'media', exportOpen: false, building: null, sampleTranscript: true,
+    leftTab: 'style', exportOpen: false, building: null, sampleTranscript: true,
     past: [], future: [],
 
     go: (view) => {
       const s = get();
       if (view !== s.view) directorGeneration++;
       if (s.view === 'editor' && view !== 'editor' && s.project) {
-        const { assets, clips, words, pauses, captions, look, jobs, changeSets, messages, sampleTranscript } = s;
-        saved.set(s.project.id, { assets, clips, words, pauses, captions, look, jobs, changeSets, messages, sampleTranscript });
+        const { assets, clips, words, pauses, captions, look, jobs, changeSets, messages, sampleTranscript, style, cutStyle, uncut, brief, hiddenTracks, lockedTracks } = s;
+        saved.set(s.project.id, { assets, clips, words, pauses, captions, look, jobs, changeSets, messages, sampleTranscript, style, cutStyle, uncut, brief, hiddenTracks, lockedTracks });
         const project: Project = { ...s.project, summary: summarize(clips, words, (() => { const c = changeSets.filter((x) => x.status !== 'reverted').at(-1); return c ? (c.prompt === 'First cut' ? `First cut: ${c.summary.charAt(0).toLowerCase()}${c.summary.slice(1)}` : c.summary) : undefined; })()), duration: Math.round(duration(s)), updated: 'Just now', status: s.project.status === 'Draft' ? 'Editing' : s.project.status };
         set((st) => ({ projects: [project, ...st.projects.filter((p) => p.id !== project.id)], project }));
       }
       set({ view, playing: false, thinking: view === s.view ? s.thinking : false });
     },
     wizardFiles: [],
-    openWizard: (files = []) => set({ wizardOpen: true, wizardFiles: files }),
+    openWizard: (files = [], styleId = '') => set({ wizardOpen: true, wizardFiles: files, wizardStyle: styleId }),
+    setHome: (home) => set({ home }),
     closeWizard: () => set({ wizardOpen: false }),
 
     openProject: (id) => {
@@ -355,14 +394,14 @@ export const useStore = create<State>((set, get) => {
 
     createProject: (r) => {
       directorGeneration++;
-      const template = TEMPLATES.find((t) => t.id === r.templateId) ?? HOUSE;
+      const template = findStyle(get().styles, r.templateId);
       const localAspect = r.aspect === 'source' ? (r.files.find((f) => f.kind === 'aroll')?.ratio ? aspectOf(r.files.find((f) => f.kind === 'aroll')!.ratio! * 1000, 1000) : null) : null;
-      const project: Project = { id: uid('p'), title: r.title || 'Untitled video', aspect: template.aspects?.length === 1 ? template.aspects[0] : localAspect ?? (r.aspect === 'source' && !(online() && r.files.some((f) => f.kind === 'aroll' && f.file)) ? '16:9' : r.aspect), updated: 'Just now', status: 'Editing', hue: template.hue, duration: 0, templateId: template.id, thumb: r.files.find((f) => f.kind === 'aroll')?.url };
+      const project: Project = { id: uid('p'), title: r.title || 'Untitled video', aspect: template.aspects?.length === 1 ? template.aspects[0] : localAspect ?? (r.aspect === 'source' && !(online() && r.files.some((f) => f.kind === 'aroll' && f.file)) ? '16:9' : r.aspect), updated: 'Just now', status: 'Editing', hue: template.card.hue, duration: 0, templateId: template.id, thumb: r.files.find((f) => f.kind === 'aroll')?.url };
       const files = r.files;
       const arollFile = files.find((f) => f.kind === 'aroll');
       const aroll: Asset = arollFile
-        ? { id: uid('a'), name: arollFile.name, kind: 'aroll', origin: 'upload', duration: arollFile.duration ?? 40, url: arollFile.url, hue: template.hue, size: arollFile.size }
-        : { id: uid('a'), name: 'Sample talking head', kind: 'aroll', origin: 'upload', duration: 40, hue: template.hue };
+        ? { id: uid('a'), name: arollFile.name, kind: 'aroll', origin: 'upload', duration: arollFile.duration ?? 40, url: arollFile.url, hue: template.card.hue, size: arollFile.size }
+        : { id: uid('a'), name: 'Sample talking head', kind: 'aroll', origin: 'upload', duration: 40, hue: template.card.hue };
       const extra: Asset[] = files.filter((f) => f !== arollFile).map((f) => ({ id: uid('a'), name: f.name, kind: f.kind, origin: 'upload', duration: f.duration ?? 0, url: f.url, hue: hashHue(f.name), size: f.size }));
       set((s) => ({ projects: [project, ...s.projects], wizardOpen: false, view: 'editor', project, clips: [], assets: [], thinking: false }));
 
@@ -405,6 +444,80 @@ export const useStore = create<State>((set, get) => {
     clearSelection: () => set({ selection: null, selectedClipIds: [] }),
     setPxPerSec: (n) => set({ pxPerSec: clamp(n, 12, 160) }),
     setLeftTab: (leftTab) => set({ leftTab }),
+    setRightTab: (rightTab) => set({ rightTab }),
+    toggleTrackHidden: (id) => set((s) => ({ hiddenTracks: s.hiddenTracks.includes(id) ? s.hiddenTracks.filter((x) => x !== id) : [...s.hiddenTracks, id] })),
+    toggleTrackLocked: (id) => set((s) => ({
+      lockedTracks: s.lockedTracks.includes(id) ? s.lockedTracks.filter((x) => x !== id) : [...s.lockedTracks, id],
+      // Locking a layer lets go of anything selected on it.
+      selectedClipIds: s.selectedClipIds.filter((cid) => s.clips.find((c) => c.id === cid)?.trackId !== id),
+    })),
+    updateClip: (id, patch) => set((s) => ({ clips: s.clips.map((c) => (c.id === id ? { ...c, ...patch, id: c.id, trackId: c.trackId } : c)) })),
+    duplicateSelected: () => {
+      const s = get();
+      const picked = s.clips.filter((c) => s.selectedClipIds.includes(c.id));
+      if (!picked.length) return;
+      record();
+      const copies = picked.map((c) => ({ ...c, id: uid('c'), start: c.start + c.duration, jobId: undefined, status: 'ready' as const }));
+      set({ clips: [...s.clips, ...copies], selectedClipIds: copies.map((c) => c.id) });
+    },
+
+    updateStyle: (patch) => {
+      set((s) => {
+        const style = patchStyle(s.style, patch);
+        return { style, captions: patch.captions ? { ...s.captions, ...patch.captions } : s.captions, look: patch.look ? { ...s.look, ...patch.look } : s.look };
+      });
+    },
+    setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
+    recut: () => {
+      const s = get();
+      if (!s.project || !s.uncut) return;
+      directorGeneration++;
+      const style = currentStyle(s);
+      const csId = uid('cs');
+      const before = snap(s);
+      // Keep the creator's own uploads in the bin; drop what the last cut sourced.
+      const assets = s.assets.filter((a) => a.origin === 'upload' || a.origin === 'recorded');
+      const out = cutInStyle({ ...s.uncut, assets, style, aspect: s.project.aspect, brief: s.brief, changeSetId: csId });
+      set({
+        clips: out.clips, words: out.words, pauses: out.pauses, captions: out.captions, look: out.look,
+        style, cutStyle: style, thinking: false,
+        assets: [...s.assets, ...out.assets], jobs: [...s.jobs.filter((j) => j.status === 'done'), ...out.jobs],
+        past: [...s.past.slice(-49), before], future: [], selection: null, selectedClipIds: [], playhead: 0, playing: false,
+        changeSets: [...s.changeSets, { id: csId, prompt: 'Re-cut', summary: out.summary, scope: 'Whole video', status: 'accepted', snapshot: before }],
+        messages: [...s.messages, { id: uid('m'), role: 'editor', text: `I cut the original footage again in the ${style.name} style: ${out.summary.charAt(0).toLowerCase()}${out.summary.slice(1)}. Edits made by hand on the old cut are not carried over; Undo brings the old cut back.`, changeSetId: csId }],
+      });
+    },
+    applyStyle: (id, recutNow) => {
+      const s = get();
+      const next = s.styles.find((st) => st.id === id);
+      if (!next || !s.project) return;
+      record();
+      const project = { ...s.project, templateId: next.id, aspect: next.aspects?.length === 1 ? next.aspects[0] : s.project.aspect };
+      // Explainer text lives in layers, so its captions stay off until the cut is made.
+      set({ style: next, look: next.look, captions: { ...next.captions, enabled: next.captions.enabled && next.layout !== 'explainer' }, project, projects: s.projects.map((p) => (p.id === project.id ? project : p)) });
+      if (recutNow) get().recut();
+    },
+    saveStyle: (name) => {
+      const s = get();
+      const cur = currentStyle(s);
+      const own = cur.origin !== 'builtin' && s.styles.some((st) => st.id === cur.id);
+      const saved = own ? { ...cur, name: name.trim() || cur.name } : forkStyle(cur, uid('style'), name.trim() || `${cur.name} (mine)`);
+      const styles = own ? s.styles.map((st) => (st.id === saved.id ? saved : st)) : [...s.styles, saved];
+      writeOwnStyles(styles);
+      const project = s.project ? { ...s.project, templateId: saved.id } : s.project;
+      set({ styles, style: saved, cutStyle: s.cutStyle && !needsRecut(saved, s.cutStyle) ? saved : s.cutStyle, project, projects: project ? s.projects.map((p) => (p.id === project.id ? project : p)) : s.projects });
+      return saved.id;
+    },
+    addStyle: (style) => set((s) => {
+      const styles = [...s.styles.filter((st) => st.id !== style.id), style];
+      writeOwnStyles(styles);
+      return { styles };
+    }),
+    removeStyle: (id) => set((s) => {
+      const styles = s.styles.filter((st) => st.id !== id || st.origin === 'builtin');
+      writeOwnStyles(styles);
+      return { styles };
+    }),
     setExportOpen: (exportOpen) => set({ exportOpen, playing: false }),
 
     beginGesture: record,
