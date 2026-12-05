@@ -8,3 +8,4 @@ node_modules
 frontend/preview/dist
 backend/storage
 backend/models/sherpa-onnx-whisper-turbo
+admin/dist

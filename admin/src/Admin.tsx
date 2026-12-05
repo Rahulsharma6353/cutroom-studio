@@ -1,7 +1,6 @@
-'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { CONNECTIONS, type ConnectionGroup, type ConnectionSpec, type ConnectionStatus } from '@shared/connections';
-import { AdminError, adminKey, listConnections, online, removeConnection, saveConnection, setAdminKey, testConnection } from '../lib/api';
+import { AdminError, adminKey, listConnections, removeConnection, saveConnection, setAdminKey, testConnection } from './api';
 import { I } from './icons';
 
 const GROUPS: ConnectionGroup[] = ['AI editor', 'Captions', 'Footage', 'Generation', 'Sound', 'Web'];
@@ -78,22 +77,22 @@ function Card({ spec, status, readOnly, onChange }: { spec: ConnectionSpec; stat
 }
 
 /** Admin page: connect the outside services the editor uses. Keys go to the server and never come back. */
-export function ConnectionsPage() {
+export function Admin() {
   const [list, setList] = useState<ConnectionStatus[] | null>(null);
-  const [gate, setGate] = useState<'loading' | 'ask' | 'setup' | 'open' | 'preview'>('loading');
+  const [gate, setGate] = useState<'loading' | 'ask' | 'setup' | 'open' | 'down'>('loading');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    if (!online()) return setGate('preview');
     if (!adminKey()) {
       // Ask the server whether Connections is set up at all before asking for a key.
-      try { await listConnections(); } catch (err) { return setGate(err instanceof AdminError && err.setup ? 'setup' : 'ask'); }
+      try { await listConnections(); } catch (err) { return setGate(err instanceof AdminError ? (err.setup ? 'setup' : 'ask') : 'down'); }
     }
     try { setList(await listConnections()); setGate('open'); setError(''); } catch (err) {
       if (err instanceof AdminError && err.setup) return setGate('setup');
       if (err instanceof AdminError && (err.status === 401 || err.status === 429)) { setAdminKey(''); setError(err.message); return setGate('ask'); }
-      setError(err instanceof Error ? err.message : 'Couldn’t load connections.'); setGate('ask');
+      if (!(err instanceof AdminError)) return setGate('down');
+      setError(err.message); setGate('ask');
     }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -102,13 +101,16 @@ export function ConnectionsPage() {
   const count = list?.filter((c) => c.connected).length ?? 0;
 
   return (
-    <div className="page-inner">
+    <>
+    <header className="admin-bar">
+      <span className="brand"><span className="brand-mark" aria-hidden><i /><i /></span>Cutroom</span>
+      <span className="admin-tag">Admin</span>
+      {gate === 'open' && <button className="btn btn-ghost" onClick={() => { setAdminKey(''); setList(null); setGate('ask'); }}><I.Lock size={14} /> Lock</button>}
+    </header>
+    <main className="page-inner">
       <header className="page-head">
-        <div>
-          <h1>Connections</h1>
-          <p>Connect the services the editor works with. Keys are sent once to your server, stored encrypted there, and never shown again or sent back to any browser.</p>
-        </div>
-        {gate === 'open' && <button className="btn btn-ghost" onClick={() => { setAdminKey(''); setList(null); setGate('ask'); }}><I.Lock size={14} /> Lock</button>}
+        <h1>Connections</h1>
+        <p>Connect the services the editor works with. Keys are sent once to your server, stored encrypted there, and never shown again or sent back to any browser. Creators using the editor never see this site.</p>
       </header>
 
       {gate === 'loading' && <p className="note">Checking the server…</p>}
@@ -118,7 +120,7 @@ export function ConnectionsPage() {
           <I.Lock size={22} />
           <strong>Turn Connections on first</strong>
           <ol>
-            <li>Open your render server’s settings (Railway, Variables).</li>
+            <li>Open the environment settings of the server that runs Cutroom’s backend.</li>
             <li>Add <code>CUTROOM_ADMIN_KEY</code> with a long random value only you know.</li>
             <li>Let the server restart, then come back and enter that value here.</li>
           </ol>
@@ -138,9 +140,16 @@ export function ConnectionsPage() {
         </form>
       )}
 
-      {gate === 'preview' && <p className="note">This is the preview build, so nothing can be connected here. On the live app this page asks for your admin key, then lets you connect each service.</p>}
+      {gate === 'down' && (
+        <div className="conn-gate">
+          <I.X size={22} />
+          <strong>The server isn’t answering</strong>
+          <p>This site couldn’t reach the Cutroom server. Check that it is running, then try again.</p>
+          <button className="btn" onClick={load}>Try again</button>
+        </div>
+      )}
 
-      {(gate === 'open' || gate === 'preview') && (
+      {gate === 'open' && (
         <>
           {gate === 'open' && <p className="conn-count"><b className="tnum">{count}</b> of {CONNECTIONS.length} connected</p>}
           {GROUPS.map((g) => {
@@ -149,13 +158,14 @@ export function ConnectionsPage() {
               <section key={g} aria-label={g} className="conn-group">
                 <h2>{g}</h2>
                 <div className="conn-grid">
-                  {specs.map((spec) => <Card key={spec.id} spec={spec} status={list?.find((c) => c.id === spec.id)} readOnly={gate === 'preview'} onChange={update} />)}
+                  {specs.map((spec) => <Card key={spec.id} spec={spec} status={list?.find((c) => c.id === spec.id)} readOnly={false} onChange={update} />)}
                 </div>
               </section>
             );
           })}
         </>
       )}
-    </div>
+    </main>
+    </>
   );
 }

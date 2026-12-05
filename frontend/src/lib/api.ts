@@ -112,28 +112,3 @@ export async function describeStyle(description: string, baseId?: string): Promi
 export interface ReferenceResult { style: EditStyle; metrics: ReferenceMetrics; read: 'frames' | 'measured' }
 export const startReferenceStyle = (id: string, name: string, baseId?: string) => post<{ jobId: string; steps: string[] }>('/api/style/reference', { id, name, baseId });
 
-// ---- Connections (admin) ----
-import type { ConnectionStatus } from '@shared/connections';
-
-/** The admin key lives only in this tab: closing it signs the admin out. */
-const ADMIN = 'cutroom-admin';
-export const adminKey = () => { try { return sessionStorage.getItem(ADMIN) ?? ''; } catch { return ''; } };
-export const setAdminKey = (k: string) => { try { if (k) sessionStorage.setItem(ADMIN, k); else sessionStorage.removeItem(ADMIN); } catch { /* asked again next time */ } };
-
-export class AdminError extends Error {
-  constructor(message: string, public status: number, public setup = false) { super(message); }
-}
-async function admin<T>(path: string, method: 'GET' | 'PUT' | 'DELETE' | 'POST', body?: unknown): Promise<T> {
-  const res = await fetch(`/api/admin/connections${path}`, {
-    method, cache: 'no-store',
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...keyHeaders(), 'x-cutroom-admin': adminKey() },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new AdminError(json.error ?? 'Something went wrong. Try again.', res.status, !!json.setup);
-  return json as T;
-}
-export const listConnections = () => admin<{ connections: ConnectionStatus[] }>('', 'GET').then((r) => r.connections);
-export const saveConnection = (id: string, values: Record<string, string>) => admin<{ connection: ConnectionStatus }>(`/${id}`, 'PUT', { values }).then((r) => r.connection);
-export const removeConnection = (id: string) => admin<{ connection: ConnectionStatus }>(`/${id}`, 'DELETE').then((r) => r.connection);
-export const testConnection = (id: string) => admin<{ connection: ConnectionStatus }>(`/${id}/test`, 'POST').then((r) => r.connection);

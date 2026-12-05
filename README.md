@@ -23,24 +23,30 @@ shape, so one function (`cutInStyle` in `shared/src/autoEdit.ts`) makes the firs
 - **Layers**: each track can be hidden (left out of preview and export) or locked from its header.
   Double-click a clip for its settings (timing, zoom, opacity, graphic text).
 
-## Connections
+## Admin site (Connections)
 
-The Connections page (side menu) is where service keys are entered in the app instead of in server files.
-It is off until the server has `CUTROOM_ADMIN_KEY` set; that key unlocks the page and encrypts what is saved.
+Service keys are managed on a **separate admin site**, not inside the editor. Creators never see it.
+It lives in `admin/` (Vite + React), builds to one HTML file, and the API server serves it at **`/admin`**
+(for example `https://your-api-server/admin`). To put it on its own domain instead, host `admin/dist/index.html`
+anywhere and build with `VITE_API_URL` set to the API server.
 
+- Off until the server has `CUTROOM_ADMIN_KEY` set; that key unlocks the site and encrypts what is saved.
+  It is separate from the studio passcode (`CUTROOM_PASSCODE`), which does not open the admin site.
 - Services are listed in `shared/src/connections.ts`. Only the settings named there can be stored or applied.
 - Keys are saved AES-256-GCM encrypted in `STORAGE_DIR/connections.enc`, applied to the server's settings at
   boot and on save, and never returned: the browser only gets "connected" and the last 4 characters.
 - `GET/PUT/DELETE /api/admin/connections[/:id]` and `POST /api/admin/connections/:id/test` need the
-  `x-cutroom-admin` header (and the studio passcode, when one is set).
+  `x-cutroom-admin` header. Wrong keys are rate-limited.
 - Used by the editor today: Anthropic (AI editor) and speech-to-text. Pexels, Pixabay, fal, ElevenLabs,
   Freesound and Tavily are stored ready for B-roll search, generation, sound and web search as those land.
-- `STORAGE_DIR` must be on a persistent disk (a Railway volume), or saved keys are lost on redeploy.
+- `STORAGE_DIR` must be on a persistent disk, or saved keys are lost on redeploy.
+- Local: `npm run dev` also starts the admin site on http://localhost:3100.
 
 ## Folders
 
 ```
 Cutroom/
+├── admin/      Admin site (Vite): connect service keys. Served by the backend at /admin.
 ├── frontend/   Web app (Next.js): dashboard, new-video sheet, editor. Talks only to the backend.
 ├── backend/    API server (Hono on Node): uploads, analysis, AI director, MP4 render, Premiere export.
 └── shared/     Code both sides use: timeline model and edit operations, the video frame renderer

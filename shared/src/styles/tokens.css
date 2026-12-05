@@ -1,0 +1,87 @@
+/* Cutroom design tokens.
+   Obsidian: a cool blue-black room with layered glass-like panels, soft white ink and one
+   iris accent (violet into orchid) used for the main action and whatever the editor is touching.
+   A palette is these colours only; every surface below is built from them. */
+:root {
+  --bg: #08080d;
+  --panel: #0f0f17;
+  --surface: #171721;
+  --raised: #22222f;
+  --line: #23232f;
+  --line-soft: #181822;
+  --line-hover: #3c3c4f;
+  --text: #f3f3f8;
+  --muted: #9c9cb2;
+  --faint: #63637a;
+  --scrim: rgba(4, 4, 9, 0.72);
+  --plate: #050508;
+  --shadow: 0 30px 70px -34px rgba(0, 0, 0, 0.85);
+  /* A lit top edge on raised surfaces, and the room's ambient light. */
+  --hi: rgba(255, 255, 255, 0.055);
+  --ambient: rgba(124, 92, 255, 0.16);
+  --ambient-2: rgba(214, 107, 255, 0.07);
+
+  --accent: #8f73ff;
+  --accent-a: #7a5cff;
+  --accent-b: #c06bff;
+  --accent-hover: #a48dff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(132, 102, 255, 0.15);
+  --accent-line: rgba(143, 115, 255, 0.5);
+  --glow: rgba(124, 92, 255, 0.55);
+
+  --aroll: #9d8cf5;
+  --broll: #4fd1b5;
+  --overlay: #f08bb4;
+  --captions: #c7c7d6;
+  --sfx: #6fb3ff;
+  --music: #7fd88a;
+  --danger: #ff6b6b;
+
+  --ui: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+
+  --r-desk: 22px;
+  --r-panel: 16px;
+  --r-control: 10px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: dark;
+}
+
+/* Light: cool porcelain, white panels, deep ink, the same iris. */
+:root[data-theme='light'] {
+  --bg: #f4f4f9;
+  --panel: #ffffff;
+  --surface: #eeeef5;
+  --raised: #e2e2ee;
+  --line: #e1e1ec;
+  --line-soft: #ebebf3;
+  --line-hover: #b9b9cc;
+  --text: #12121c;
+  --muted: #5b5b70;
+  --faint: #9797aa;
+  --scrim: rgba(18, 18, 40, 0.36);
+  --plate: #e6e6ef;
+  --shadow: 0 30px 70px -40px rgba(40, 30, 110, 0.35);
+  --hi: rgba(255, 255, 255, 0.9);
+  --ambient: rgba(124, 92, 255, 0.1);
+  --ambient-2: rgba(214, 107, 255, 0.06);
+
+  --accent: #6746f0;
+  --accent-a: #6746f0;
+  --accent-b: #a44df0;
+  --accent-hover: #5636dc;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(103, 70, 240, 0.09);
+  --accent-line: rgba(103, 70, 240, 0.4);
+  --glow: rgba(103, 70, 240, 0.35);
+
+  --aroll: #7d68ea;
+  --broll: #1fa98c;
+  --overlay: #df5f93;
+  --captions: #77778c;
+  --sfx: #3f8be6;
+  --music: #45a857;
+  color-scheme: light;
+}
+

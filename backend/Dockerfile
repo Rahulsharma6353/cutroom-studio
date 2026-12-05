@@ -17,10 +17,14 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
-RUN npm ci --workspace backend --workspace shared --include-workspace-root --no-audit --no-fund
+COPY admin/package.json admin/
+RUN npm ci --workspace backend --workspace shared --workspace admin --include-workspace-root --no-audit --no-fund
 
 COPY shared shared
 COPY backend backend
+# The admin site (service keys), built to one file and served at /admin.
+COPY admin admin
+RUN npm run build -w admin
 
 WORKDIR /app/backend
 # Remotion's own headless Chrome, baked into the image so the first render doesn't download it.

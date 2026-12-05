@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import '@shared/styles/fonts';
 import { THEME_BOOT } from '../src/lib/theme-boot';
 import '@shared/styles/frame.css';
+import '@shared/styles/tokens.css';
+import '@shared/styles/controls.css';
 import '../src/styles/app.css';
 
 export const metadata: Metadata = {

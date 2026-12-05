@@ -50,5 +50,4 @@ export const I = {
   Chat: ({ size, ...p }: P) => (<svg {...base(size)} {...p}><path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2h-7l-4 3v-3H6a2 2 0 01-2-2z" /></svg>),
   Clock: ({ size, ...p }: P) => (<svg {...base(size)} {...p}><circle cx="12" cy="12" r="8.500" /><path d="M12 7.500V12l3 2" /></svg>),
   Refresh: ({ size, ...p }: P) => (<svg {...base(size)} {...p}><path d="M20 11a8 8 0 00-14.300-4.500L4 8M4 4v4h4M4 13a8 8 0 0014.300 4.500L20 16M20 20v-4h-4" /></svg>),
-  Plug: ({ size, ...p }: P) => (<svg {...base(size)} {...p}><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4" /></svg>),
 };

@@ -1,0 +1,24 @@
+{
+  "name": "@cutroom/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cutroom's admin site: connect service keys. Separate from the editor; served by the API server at /admin.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4",
+    "typescript": "^5",
+    "vite": "^6",
+    "vite-plugin-singlefile": "^2"
+  }
+}

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { ASSETS } from './lib/paths';
+import { ASSETS, BACKEND_ROOT } from './lib/paths';
 import * as analyze from './routes/analyze';
 import * as connections from './routes/connections';
 import * as director from './routes/director';
@@ -29,7 +29,8 @@ app.use('/api/*', cors({ origin: (o) => o, allowMethods: ['GET', 'POST', 'PUT', 
 const PASS = process.env.CUTROOM_PASSCODE?.trim();
 const keyOk = (c: { req: { header: (n: string) => string | undefined } }) => !PASS || c.req.header('x-cutroom-key') === PASS;
 app.use('/api/*', async (c, next) => {
-  const open = c.req.method === 'OPTIONS' || c.req.path === '/api/health' || (c.req.method === 'GET' && /^\/api\/(media|exports)\//.test(c.req.path));
+  // Admin routes carry their own, stronger key (CUTROOM_ADMIN_KEY), checked in the route.
+  const open = c.req.method === 'OPTIONS' || c.req.path === '/api/health' || c.req.path.startsWith('/api/admin/') || (c.req.method === 'GET' && /^\/api\/(media|exports)\//.test(c.req.path));
   if (!open && !keyOk(c)) return c.json({ error: 'This studio needs its passcode.' }, 401);
   await next();
 });
@@ -49,6 +50,23 @@ app.get('/api/jobs/:id', (c) => jobsId.GET(c.req.raw, params(c.req.param('id')))
 app.get('/api/media/:id', (c) => mediaId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/exports/:id', (c) => exportsId.GET(c.req.raw, params(c.req.param('id'))));
 app.get('/api/health', (c) => c.json({ ok: true, locked: !keyOk(c) }));
+
+// The admin site: its own page, apart from the editor. One self-contained file built from admin/.
+const ADMIN_PAGE = path.resolve(process.env.ADMIN_PAGE || path.join(BACKEND_ROOT, '../admin/dist/index.html'));
+app.get('/admin', async (c) => {
+  try {
+    return new Response(await readFile(ADMIN_PAGE), {
+      headers: {
+        'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow',
+        'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      },
+    });
+  } catch {
+    return c.text('The admin site has not been built on this server. Run: npm run build -w admin', 503);
+  }
+});
+app.get('/admin/', (c) => c.redirect('/admin'));
 
 // Brand marks and sound effects: the renderer loads them from here, the editor through its proxy.
 const MIME: Record<string, string> = { '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg' };
