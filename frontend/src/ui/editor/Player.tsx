@@ -3,7 +3,8 @@ import { SOCIAL_SAFE } from '@shared/explainer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Asset } from '@shared/types';
 import { timecode } from '@shared/util';
-import { duration, useStore } from '../../store/useStore';
+import { duration, useStore, visibleClips } from '../../store/useStore';
+import { TRACK_IDS } from '@shared/ops';
 import { Frame, type RenderMedia } from '@shared/frame/Frame';
 import { I } from '../icons';
 import { ratioOf } from '@shared/frame/Thumb';
@@ -24,11 +25,14 @@ function SyncedVideo({ asset, local, playing, muted }: { asset: Asset; local: nu
 
 export function Player() {
   const project = useStore((s) => s.project);
-  const clips = useStore((s) => s.clips);
+  const allClips = useStore((s) => s.clips);
+  const hidden = useStore((s) => s.hiddenTracks);
+  const clips = visibleClips({ clips: allClips, hiddenTracks: hidden });
   const assets = useStore((s) => s.assets);
   const jobs = useStore((s) => s.jobs);
   const words = useStore((s) => s.words);
-  const captions = useStore((s) => s.captions);
+  const captionSettings = useStore((s) => s.captions);
+  const captions = hidden.includes(TRACK_IDS.captions) ? { ...captionSettings, enabled: false } : captionSettings;
   const look = useStore((s) => s.look);
   const t = useStore((s) => s.playhead);
   const playing = useStore((s) => s.playing);

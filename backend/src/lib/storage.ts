@@ -61,6 +61,17 @@ export async function saveUpload(body: ReadableStream<Uint8Array>, meta: Omit<Me
   return full;
 }
 
+/** Store a file the server made itself (a rendered graphic, a made sound) as media. Moves it into place. */
+export async function saveFile(file: string, meta: Omit<MediaMeta, 'id' | 'size' | 'createdAt'>): Promise<MediaMeta> {
+  const id = newId('m');
+  await mkdir(path.join(MEDIA, id), { recursive: true });
+  const target = mediaPath(id, 'original', meta.ext);
+  try { await rename(file, target); } catch { await writeFile(target, await readFile(file)); }
+  const full: MediaMeta = { ...meta, id, size: (await stat(target)).size, createdAt: new Date().toISOString() };
+  await writeMeta(full);
+  return full;
+}
+
 export async function readMeta(id: string): Promise<MediaMeta | null> {
   if (!validId(id)) return null;
   try {

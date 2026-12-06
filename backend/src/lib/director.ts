@@ -3,7 +3,7 @@ import { validateOps } from '@shared/ops';
 import type { DirectorRequest, DirectorResponse, EditOp } from '@shared/types';
 
 // Server-only. The model id lives in env and never reaches the browser or the response body.
-const MODEL = process.env.DIRECTOR_MODEL || 'claude-opus-5-5';
+const model = () => process.env.DIRECTOR_MODEL || 'claude-opus-5-5';
 
 const SYSTEM = `You are the editor inside a short-form video editing app. You plan edits; you never render pixels.
 Rules:
@@ -47,7 +47,7 @@ const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 
 export async function direct(req: DirectorRequest): Promise<DirectorResponse> {
   const msg = await client.messages.create({
-    model: MODEL,
+    model: model(),
     max_tokens: 4000,
     system: SYSTEM,
     tools: [

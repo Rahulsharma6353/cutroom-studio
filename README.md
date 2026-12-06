@@ -4,10 +4,65 @@ AI video editor for short-form creators: drop footage, get a first cut (pauses o
 UI graphics and sound placed, all kept clear of the speaker's face), refine it by chatting about a
 selected part, then export an MP4 or a Premiere Pro project.
 
+## Editing styles
+
+Every video is cut in an **editing style**: one object (`shared/src/style.ts`, `EditStyle`) holding the pace
+and what gets cut, the caption look, colour grade and camera feel, B-roll, graphics and sound. The built-in
+templates, styles a creator describes in words, and styles read off a reference video are all that same
+shape, so one function (`cutInStyle` in `shared/src/autoEdit.ts`) makes the first cut for any of them.
+
+- **Templates** (Home, Templates): the built-in styles. Use one, or copy it to My styles and change it.
+- **Describe it**: `POST /api/style` turns a description into a style. With `ANTHROPIC_API_KEY` the AI
+  director fills in the settings; without it the built-in reader (`styleFromDescription`) does.
+- **Copy a video's style**: `POST /api/style/reference` on an uploaded video counts its cuts (FFmpeg scene
+  detection) for the pace and measures colour; with `ANTHROPIC_API_KEY` it also reads the caption look off
+  sampled frames. Without the key only pace and grade are measured and the rest starts from a template.
+- **In the editor**, the Style panel changes any setting. Look and caption changes show at once; cut, B-roll
+  and sound changes apply on **Re-cut**, which cuts the original footage again (undoable). Save the result
+  to My styles to reuse it. Own styles are kept in the browser (`localStorage`) until accounts exist.
+- **Layers**: each track can be hidden (left out of preview and export) or locked from its header.
+  Double-click a clip for its settings (timing, zoom, opacity, graphic text).
+
+## Admin site (Connections)
+
+Service keys are managed on a **separate admin site**, not inside the editor. Creators never see it.
+It lives in `admin/` (Vite + React), builds to one HTML file, and the API server serves it at **`/admin`**
+(for example `https://your-api-server/admin`). To put it on its own domain instead, host `admin/dist/index.html`
+anywhere and build with `VITE_API_URL` set to the API server.
+
+- Off until the server has `CUTROOM_ADMIN_KEY` set; that key unlocks the site and encrypts what is saved.
+  It is separate from the studio passcode (`CUTROOM_PASSCODE`), which does not open the admin site.
+- Services are listed in `shared/src/connections.ts`. Only the settings named there can be stored or applied.
+- Keys are saved AES-256-GCM encrypted in `STORAGE_DIR/connections.enc`, applied to the server's settings at
+  boot and on save, and never returned: the browser only gets "connected" and the last 4 characters.
+- `GET/PUT/DELETE /api/admin/connections[/:id]` and `POST /api/admin/connections/:id/test` need the
+  `x-cutroom-admin` header. Wrong keys are rate-limited.
+- Used by the editor today: Anthropic (AI editor) and speech-to-text. Pexels, Pixabay, fal, ElevenLabs,
+  Freesound and Tavily are stored ready for B-roll search, generation, sound and web search as those land.
+- `STORAGE_DIR` must be on a persistent disk, or saved keys are lost on redeploy.
+- Local: `npm run dev` also starts the admin site on http://localhost:3100.
+
+## Engines
+
+The open-source tools Cutroom runs on its own server are listed in `shared/src/engines.ts` with their
+repositories and licences, and the admin site's **Engines** tab shows which are working (`GET /api/admin/engines`).
+
+| Engine | Used for | Where |
+| --- | --- | --- |
+| FFmpeg, Whisper, Remotion, OpenCV | Reading media, transcripts, final renders, face tracking | already core |
+| HyperFrames + GSAP | Motion graphics (hero word, counter, title card, lower third) rendered as transparent WebM clips for the Graphics layer | `POST /api/motion`, `backend/src/lib/motion.ts`, Create tab |
+| earshot | A sound effect from a few words, made on the CPU | `POST /api/sound`, `backend/src/lib/sound.ts`, Audio tab |
+| librosa | Tempo and beat times of a music track | `POST /api/beats`, `backend/scripts/beats.py` (no editor UI yet) |
+
+Motion pages are written from fixed templates; the creator's words are inserted only as escaped text and the
+page loads nothing from the network. HyperFrames' frame capture can stall on small or GPU-less machines, so a
+run that goes quiet for 45 s is stopped and retried (up to 4 times); check its reliability on the real server.
+
 ## Folders
 
 ```
 Cutroom/
+├── admin/      Admin site (Vite): connect service keys. Served by the backend at /admin.
 ├── frontend/   Web app (Next.js): dashboard, new-video sheet, editor. Talks only to the backend.
 ├── backend/    API server (Hono on Node): uploads, analysis, AI director, MP4 render, Premiere export.
 └── shared/     Code both sides use: timeline model and edit operations, the video frame renderer
@@ -21,12 +76,12 @@ Cutroom/
 | `shared/src/frame/` | `Frame.tsx` (one frame of the edit), `UICard.tsx` (motion graphics), caption layout |
 | `shared/src/styles/frame.css` | Styles for the video frame only (used by the renderer and the editor) |
 | `shared/assets/` | Brand marks and sound effects, served by the backend at `/brand` and `/sfx` |
-| `backend/src/server.ts` | Routes: `upload`, `media/:id`, `analyze`, `jobs/:id`, `director`, `export`, `exports/:id` |
+| `backend/src/server.ts` | Routes: `upload`, `media/:id`, `analyze`, `jobs/:id`, `director`, `style`, `style/reference`, `export`, `exports/:id` |
 | `backend/src/lib/` | Storage, FFmpeg, speech-to-text, job queue, analysis, render, Premiere export, director |
 | `backend/composition/` | Remotion composition the renderer bundles |
 | `backend/scripts/` | Face tracking, local transcription, Premiere packager, layer renders, model setup |
 | `backend/models/` | YuNet face detector; Whisper turbo after `npm run setup` |
-| `frontend/src/ui/` | Dashboard, new-video sheet, editor |
+| `frontend/src/ui/` | Home, template gallery, style builder, new-video sheet, editor |
 | `frontend/preview/` | Single-file, server-free design preview (`npm run preview:build -w frontend`) |
 
 ## Run it

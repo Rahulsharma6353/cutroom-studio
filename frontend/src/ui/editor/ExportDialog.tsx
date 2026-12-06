@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { online, startExport, waitForJob } from '../../lib/api';
 import type { Word } from '@shared/types';
-import { duration, useStore } from '../../store/useStore';
+import { duration, useStore, visibleClips } from '../../store/useStore';
 import { I } from '../icons';
 
 const PRESETS = [
@@ -105,8 +105,8 @@ export function ExportDialog() {
     const burn = captions === 'Burned in' || captions === 'Both';
     try {
       const { jobId } = await startExport({
-        title: project.title, aspect: project.aspect, clips: s.clips, assets: s.assets, words: s.words,
-        captions: { ...s.captions, enabled: s.captions.enabled && burn }, look: s.look,
+        title: project.title, aspect: project.aspect, clips: visibleClips(s), assets: s.assets, words: s.words,
+        captions: { ...s.captions, enabled: s.captions.enabled && burn && !s.hiddenTracks.includes('t-captions') }, look: s.look,
         format, res, fps: Number(fps), quality, range: range === 'sel' && selection ? selection : null, duration: total,
         ...(isPremiere ? { folder } : {}),
       });

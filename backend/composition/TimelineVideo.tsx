@@ -63,6 +63,7 @@ export function TimelineVideo({ clips, assets, words, captions, look, fps, origi
           src={src(asset)}
           trimBefore={Math.max(0, Math.round(clip.in * fps))}
           muted={slot !== 'aroll'}
+          transparent={!!asset.motion}
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />
       </Sequence>
@@ -76,6 +77,16 @@ export function TimelineVideo({ clips, assets, words, captions, look, fps, origi
       <Frame t={t} clips={clips} assets={assets} words={words} captions={captions} look={look} ratio={width / height} renderMedia={renderMedia} still layer={layer} onlyClip={onlyClip} />
       {layer === 'all' && clips.filter((c) => c.trackId === 't-sfx').map((c) => {
         const file = sfxFile(c.label);
+        // A made or uploaded sound plays its own file; a named one plays from the built-in set.
+        const own = assets.find((a) => a.id === c.assetId && a.url);
+        if (!file && !own) return null;
+        if (own) {
+          return (
+            <Sequence key={c.id} from={Math.max(0, Math.round(c.start * fps))} durationInFrames={Math.max(1, Math.round(Math.max(c.duration, 0.1) * fps) + 2)} layout="none">
+              <Audio src={src(own)} volume={0.7} />
+            </Sequence>
+          );
+        }
         if (!file) return null;
         return (
           <Sequence key={c.id} from={Math.max(0, Math.round(c.start * fps))} durationInFrames={Math.max(1, Math.round(Math.max(c.duration, 0.1) * fps) + 2)} layout="none">

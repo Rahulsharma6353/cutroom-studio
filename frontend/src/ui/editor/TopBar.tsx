@@ -1,5 +1,4 @@
 'use client';
-import { TEMPLATES } from '@shared/sample';
 import type { AspectRatio } from '@shared/types';
 import { useStore } from '../../store/useStore';
 import { I } from '../icons';
@@ -14,7 +13,9 @@ export function TopBar() {
   const rename = useStore((s) => s.rename);
   const setAspect = useStore((s) => s.setAspect);
   // Styles made for one shape (Explainer: 9:16) lock the shape switcher.
-  const locked = TEMPLATES.find((t) => t.id === useStore.getState().project?.templateId)?.aspects;
+  const style = useStore((s) => s.style);
+  const setLeftTab = useStore((s) => s.setLeftTab);
+  const locked = style.aspects;
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const canUndo = useStore((s) => s.past.length > 0);
@@ -30,7 +31,7 @@ export function TopBar() {
     <header className="topbar">
       <button className="icon-btn" onClick={() => go('dashboard')} aria-label="Back to projects"><I.Back /></button>
       <input className="title" value={project.title} onChange={(e) => rename(e.target.value)} aria-label="Video title" />
-      <span className="saved">Saved</span>
+      <button className="style-chip" onClick={() => setLeftTab('style')} title="Open the style settings"><i style={{ background: style.card.bg }} />{style.name}</button>
       <div className="spacer" />
       <div className="seg" role="group" aria-label="Aspect ratio">
         {(BASE.includes(project.aspect) ? BASE : [...BASE, project.aspect]).map((r) => <button key={r} aria-pressed={project.aspect === r} onClick={() => setAspect(r)} disabled={!!locked && !locked.includes(r)} title={locked && !locked.includes(r) ? `This style is made for ${locked.join(', ')}` : undefined}>{r}</button>)}

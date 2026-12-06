@@ -11,20 +11,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       fonts-noto-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 RUN pip3 install --no-cache-dir --break-system-packages sherpa-onnx numpy opencv-python-headless pillow
+# Sound engines: earshot makes sound effects from words, librosa finds the beat in music. git is only needed to fetch earshot.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir --break-system-packages librosa "git+https://github.com/Leonxlnx/earshot.git"
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
-RUN npm ci --workspace backend --workspace shared --include-workspace-root --no-audit --no-fund
+COPY admin/package.json admin/
+RUN npm ci --workspace backend --workspace shared --workspace admin --include-workspace-root --no-audit --no-fund
 
 COPY shared shared
 COPY backend backend
+# The admin site (service keys), built to one file and served at /admin.
+COPY admin admin
+RUN npm run build -w admin
 
 WORKDIR /app/backend
 # Remotion's own headless Chrome, baked into the image so the first render doesn't download it.
 RUN node --input-type=module -e "import { ensureBrowser } from '@remotion/renderer'; await ensureBrowser();"
+# The browser HyperFrames renders motion graphics with, baked in for the same reason.
+RUN DO_NOT_TRACK=1 npx hyperframes browser ensure
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \

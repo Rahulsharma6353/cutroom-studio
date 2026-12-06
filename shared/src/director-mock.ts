@@ -211,7 +211,7 @@ export function planEdit(req: DirectorRequest): DirectorResponse {
   }
 
   if (/whoosh|sfx|sound effect|swoosh|pop sound|riser/.test(p) && !/sound design/.test(p)) {
-    const kind = /pop/.test(p) ? 'Pop' : /riser/.test(p) ? 'Riser' : 'Whoosh';
+    const kind = /pop/.test(p) ? 'Pop' : /riser/.test(p) ? 'Riser' : /\bhit\b/.test(p) ? 'Hit' : 'Whoosh';
     const cuts = req.context.clips.filter((c) => (c.trackId === 't-aroll' || c.trackId === 't-broll') && c.start > lo + 0.1 && c.start < hi - 0.1).map((c) => c.start);
     const points = (cuts.length ? Array.from(new Set(cuts.map(r2))) : chunks(lo, hi, 3).map(([a]) => a)).slice(0, 8);
     points.forEach((t) => ops.push({ op: 'insert_clip', trackKind: 'sfx', start: r2(Math.max(lo, t - 0.15)), duration: 0.7, label: kind, assetKind: 'sfx', origin: 'library' }));

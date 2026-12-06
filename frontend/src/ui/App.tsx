@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { accessKey, keyHeaders, online, setAccessKey } from '../lib/api';
-import { useStore } from '../store/useStore';
-import { Dashboard, type ServerState } from './Dashboard';
+import { useStore, type Home } from '../store/useStore';
+import { HomePage, SERVER_TEXT, StylesPage, type ServerState } from './Home';
 import { ThemeToggle } from './ThemeToggle';
 import { Wizard } from './Wizard';
 import { Editor } from './editor/Editor';
@@ -49,14 +49,22 @@ function Unlock({ onDone, wrong }: { onDone: () => void; wrong: boolean }) {
   );
 }
 
+const NAV: { id: Home; label: string; icon: keyof typeof I }[] = [
+  { id: 'home', label: 'Home', icon: 'Home' },
+  { id: 'templates', label: 'Templates', icon: 'Grid' },
+  { id: 'styles', label: 'My styles', icon: 'Sliders' },
+];
 
 export function App() {
   const view = useStore((s) => s.view);
+  const home = useStore((s) => s.home);
+  const setHome = useStore((s) => s.setHome);
   const wizardOpen = useStore((s) => s.wizardOpen);
   const openWizard = useStore((s) => s.openWizard);
   const project = useStore((s) => s.project);
   const query = useStore((s) => s.query);
   const setQuery = useStore((s) => s.setQuery);
+  const ownCount = useStore((s) => s.styles.filter((st) => st.origin !== 'builtin').length);
   const { state: server, recheck } = useServer();
 
   useEffect(() => {
@@ -76,21 +84,39 @@ export function App() {
 
   return (
     <div className="shell">
-      <header className="topnav">
+      <nav className="nav" aria-label="Main">
         <div className="brand">
           <span className="brand-mark" aria-hidden><i /><i /></span>
-          {APP_NAME}
+          Cutroom
         </div>
-        <label className="search">
-          <I.Search />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
-        </label>
-        <div className="topnav-end">
+        <button className="btn btn-primary nav-new" onClick={() => openWizard()}><I.Plus /> New video</button>
+        <ul>
+          {NAV.map((n) => {
+            const Icon = I[n.icon];
+            return (
+              <li key={n.id}>
+                <button className="nav-item" aria-current={home === n.id ? 'page' : undefined} onClick={() => setHome(n.id)}>
+                  <Icon size={17} /> <span>{n.label}</span>
+                  {n.id === 'styles' && ownCount > 0 && <b className="tnum">{ownCount}</b>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="nav-foot">
+          <span className="server" data-s={server}>{SERVER_TEXT[server]}</span>
           <ThemeToggle />
-          <button className="btn btn-primary" onClick={() => openWizard()}><I.Plus /> New video</button>
         </div>
-      </header>
-      <main className="page"><Dashboard server={server} /></main>
+      </nav>
+      <main className="page">
+        {home === 'home' && (
+          <label className="search">
+            <I.Search />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
+          </label>
+        )}
+        {home === 'home' ? <HomePage /> : <StylesPage mine={home === 'styles'} />}
+      </main>
       {wizardOpen && <Wizard />}
     </div>
   );
